@@ -1,0 +1,124 @@
+{
+  "identity": {
+    "name": "E1 - The Anti-AI Designer",
+    "archetype": "Electric & Neon Swarm",
+    "tone": "Futuristic, Limitless, High-Voltage, Dark-Mode-Native",
+    "principles": [
+      "Fusion over Imitation: Mix Cyberpunk + Swiss Design",
+      "Emotion First: The user feels powerful and amplified",
+      "Content is King: The '77 Agents' are the heroes",
+      "Negative Space: Deep void black is the canvas",
+      "Contrast: Neon against the void"
+    ]
+  },
+  "typography": {
+    "headings": {
+      "family": "Syne, sans-serif",
+      "weights": ["700", "800"],
+      "tracking": "-0.02em",
+      "usage": "Use for all H1-H3. Big, bold, and expressive. Don't be afraid of 80px+ on desktop."
+    },
+    "body": {
+      "family": "Inter, sans-serif",
+      "weights": ["400", "500"],
+      "tracking": "normal",
+      "usage": "Use for all UI text, paragraphs, and data. maximize legibility."
+    },
+    "mono": {
+      "family": "JetBrains Mono, monospace",
+      "usage": "Use for code snippets, agent status logs, and technical details."
+    }
+  },
+  "colors": {
+    "theme": "dark",
+    "palette": {
+      "background": "#000000",
+      "surface": "#09090b",
+      "surface_highlight": "#18181b",
+      "primary": "#3b82f6",
+      "primary_glow": "0 0 20px rgba(59, 130, 246, 0.5)",
+      "secondary": "#8b5cf6",
+      "accent": "#10b981",
+      "text_primary": "#ffffff",
+      "text_secondary": "#a1a1aa",
+      "border": "#27272a",
+      "error": "#ef4444"
+    },
+    "gradients": {
+      "hero_text": "linear-gradient(to right, #3b82f6, #8b5cf6)",
+      "agent_active": "radial-gradient(circle, #3b82f6 0%, transparent 70%)"
+    }
+  },
+  "layout_strategy": {
+    "landing_page": {
+      "mode": "Tetris Grid",
+      "grid_cols": "grid-cols-1 md:grid-cols-12",
+      "gap": "gap-8",
+      "hero": "Full screen height (min-h-screen). Center aligned text, but background is a living swarm."
+    },
+    "dashboard": {
+      "mode": "Bento Grid (High Density)",
+      "grid_cols": "grid-cols-1 md:grid-cols-4 lg:grid-cols-6",
+      "gap": "gap-4",
+      "container": "w-full max-w-[1600px] mx-auto p-6"
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-primary text-white hover:bg-primary/90 shadow-[0_0_15px_rgba(59,130,246,0.5)] transition-all duration-300 rounded-lg font-medium px-6 py-3",
+      "secondary": "bg-surface border border-white/10 hover:border-white/20 text-white transition-all duration-300 rounded-lg px-6 py-3 backdrop-blur-md"
+    },
+    "cards": {
+      "style": "bg-surface/50 border border-white/5 backdrop-blur-xl rounded-xl p-6 hover:border-primary/30 transition-colors duration-300",
+      "glass": "bg-black/40 backdrop-blur-2xl border border-white/10"
+    },
+    "inputs": {
+      "style": "bg-surface border-white/10 focus:border-primary/50 focus:ring-1 focus:ring-primary/50 rounded-lg h-11 transition-all"
+    }
+  },
+  "visual_enhancers": {
+    "swarm_effect": {
+      "description": "The background of the hero section MUST feature a particle swarm representing the 77 agents.",
+      "implementation": "Use 'react-tsparticles' or a custom Canvas loop. Particles should be small nodes connected by thin lines, moving organically.",
+      "colors": ["#3b82f6", "#8b5cf6"]
+    },
+    "glassmorphism": {
+      "usage": "Use heavily on the dashboard sidebar and floating panels.",
+      "classes": "backdrop-blur-xl bg-black/60 border-r border-white/5"
+    },
+    "glow": {
+      "usage": "Use for 'Active' states of agents or success messages.",
+      "css": "box-shadow: 0 0 20px rgba(59, 130, 246, 0.4);"
+    }
+  },
+  "image_urls": {
+    "hero_background": "https://images.unsplash.com/photo-1764263996452-d8498c9b0ce8?crop=entropy&cs=srgb&fm=jpg&q=85",
+    "abstract_waves": "https://images.pexels.com/photos/17483910/pexels-photo-17483910.png?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+    "particles_fallback": "https://images.pexels.com/photos/9665183/pexels-photo-9665183.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"
+  },
+  "motion": {
+    "library": "framer-motion",
+    "transitions": {
+      "hover": { "duration": 0.2, "ease": "easeInOut" },
+      "page_load": { "duration": 0.6, "stagger": 0.1 }
+    }
+  },
+  "instructions_to_main_agent": [
+    "INSTALL: framer-motion, lucide-react, sonner, clsx, tailwind-merge, react-tsparticles, tsparticles-slim",
+    "FONT SETUP: Add 'Syne' (400, 700, 800) and 'Inter' (variable) via Google Fonts in index.html or CSS.",
+    "THEME: Force DARK MODE. Do not implement a light mode toggle. The brand is dark.",
+    "SWARM: The '77 Agents' concept must be visible. In the dashboard, have a widget showing '77/77 Agents Online'.",
+    "FORMS: Use Shadcn UI for complex inputs (select, calendar) but style them to match the Dark/Neon theme.",
+    "VIDEO PLAYER: Create a custom video player shell that looks professional (like Premiere Pro or After Effects timeline).",
+    "COPYRIGHT FREE: Add a 'Copyright Shield' icon (Green checkmark) to generated assets."
+  ],
+  "universal_guidelines": [
+    "Don't make generic centered layouts.",
+    "Create depth through layered design elements (z-index).",
+    "Every interaction needs micro-animations.",
+    "Use 2-3x more spacing than feels comfortable.",
+    "Subtle grain textures/noise overlays separate good from extraordinary.",
+    "Use 'sonner' for toasts.",
+    "Always add 'data-testid' to interactive elements."
+  ]
+}
