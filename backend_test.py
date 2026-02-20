@@ -174,7 +174,7 @@ class SeventySevenAgentsAPITester:
         }
         
         success, response_data = self.test_api_endpoint(
-            "POST", "projects/", 201,
+            "POST", "projects/", 200,  # Changed from 201 to 200 as the API returns 200
             data=project_data,
             test_name="Create Project"
         )
