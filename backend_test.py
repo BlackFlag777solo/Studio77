@@ -148,7 +148,7 @@ class SeventySevenAgentsAPITester:
         )
         
         if success and response_data:
-            new_token = response_data[1].get('access_token')
+            new_token = response_data.get('access_token')
             if new_token:
                 self.token = new_token
                 return self.log_result("Login - Auth Token", True, "Successfully logged in with new token")
