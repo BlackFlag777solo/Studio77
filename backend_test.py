@@ -118,8 +118,8 @@ class SeventySevenAgentsAPITester:
         )
         
         if success and response_data:
-            self.token = response_data[1].get('access_token')
-            self.user_data = response_data[1].get('user')
+            self.token = response_data.get('access_token')
+            self.user_data = response_data.get('user')
             if self.token and self.user_data:
                 return self.log_result("Registration - Token & User Data", True, "Got auth token and user data")
             else:
