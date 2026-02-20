@@ -332,18 +332,34 @@ const LandingPage = () => {
       </section>
 
       {/* Footer */}
-      <footer className="relative z-20 px-6 py-8 border-t border-white/5">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
-              <Zap className="w-4 h-4 text-white" />
+      <footer className="relative z-20 px-6 py-12 border-t border-white/5">
+        <div className="max-w-7xl mx-auto">
+          {/* Creator Signature */}
+          <div className="text-center mb-8">
+            <div className="inline-flex items-center gap-3 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-500/10 to-purple-500/10 border border-white/10 mb-4">
+              <span className="text-2xl">🏴</span>
+              <div className="text-left">
+                <div className="text-xs text-zinc-500 uppercase tracking-wider">Visionario y Creador</div>
+                <div className="text-lg font-bold text-gradient font-['Syne']">JC CARBI</div>
+              </div>
             </div>
-            <span className="text-sm text-zinc-500">2025 77 Agents. Powered by AI.</span>
+            <div className="text-sm font-semibold text-white tracking-widest uppercase">
+              BLACK FLAG MISSION
+            </div>
           </div>
-          <div className="flex items-center gap-6">
-            <a href="#" className="text-sm text-zinc-500 hover:text-white transition-colors">Términos</a>
-            <a href="#" className="text-sm text-zinc-500 hover:text-white transition-colors">Privacidad</a>
-            <a href="#" className="text-sm text-zinc-500 hover:text-white transition-colors">Contacto</a>
+          
+          <div className="flex flex-col md:flex-row items-center justify-between gap-4 pt-6 border-t border-white/5">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+                <Zap className="w-4 h-4 text-white" />
+              </div>
+              <span className="text-sm text-zinc-500">2025 77 Agents. Powered by AI.</span>
+            </div>
+            <div className="flex items-center gap-6">
+              <a href="#" className="text-sm text-zinc-500 hover:text-white transition-colors">Términos</a>
+              <a href="#" className="text-sm text-zinc-500 hover:text-white transition-colors">Privacidad</a>
+              <a href="#" className="text-sm text-zinc-500 hover:text-white transition-colors">Contacto</a>
+            </div>
           </div>
         </div>
       </footer>

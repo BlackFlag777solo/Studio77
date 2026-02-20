@@ -143,6 +143,18 @@ const Dashboard = () => {
 
         {/* User Section */}
         <div className="absolute bottom-0 left-0 right-0 p-6 border-t border-white/5">
+          {/* Creator Badge */}
+          <div className="mb-4 p-3 rounded-lg bg-gradient-to-r from-blue-500/10 to-purple-500/10 border border-white/5">
+            <div className="flex items-center gap-2">
+              <span className="text-lg">🏴</span>
+              <div>
+                <div className="text-[10px] text-zinc-500 uppercase tracking-wider">Creado por</div>
+                <div className="text-xs font-bold text-gradient">JC CARBI</div>
+              </div>
+            </div>
+            <div className="text-[10px] text-zinc-500 mt-1 tracking-wider">BLACK FLAG MISSION</div>
+          </div>
+          
           <div className="flex items-center gap-3 mb-4">
             <div className="w-10 h-10 rounded-full bg-zinc-800 flex items-center justify-center">
               {user?.picture ? (
