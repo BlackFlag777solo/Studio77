@@ -296,7 +296,7 @@ class SeventySevenAgentsAPITester:
         )
         
         if success and response_data:
-            status = response_data[1].get('status')
+            status = response_data.get('status')
             if status == 'generating':
                 return self.log_result("Video Generation - Status", True, "Video generation started successfully")
             else:
