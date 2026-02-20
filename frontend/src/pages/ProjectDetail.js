@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { 
-  Zap, ArrowLeft, Download, Share2, Trash2, Video, Music, 
+  Zap, ArrowLeft, Download, Trash2, Video, Music, 
   FileText, CheckCircle, AlertCircle, Loader2, Shield, Clock,
-  Play, Pause, RefreshCw, ExternalLink
+  Play, ExternalLink, Layers
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Progress } from '../components/ui/progress';
@@ -21,7 +21,7 @@ const ProjectDetail = () => {
   
   const [project, setProject] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [generationStatus, setGenerationStatus] = useState(null);
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -35,14 +35,14 @@ const ProjectDetail = () => {
       
       // Poll for updates if generating
       const interval = setInterval(() => {
-        fetchProject(true);
+        fetchGenerationStatus();
       }, 5000);
       
       return () => clearInterval(interval);
     }
   }, [isAuthenticated, projectId]);
 
-  const fetchProject = async (silent = false) => {
+  const fetchProject = async () => {
     try {
       const response = await axios.get(`${API}/projects/${projectId}`, {
         headers: getAuthHeader(),
@@ -50,17 +50,31 @@ const ProjectDetail = () => {
       });
       setProject(response.data);
       
-      // Stop polling if completed or error
-      if (response.data.status === 'completed' || response.data.status === 'error') {
-        if (!silent && response.data.status === 'completed') {
-          toast.success('¡Video generado exitosamente!');
-        }
+      if (response.data.status === 'completed') {
+        toast.success('¡Video generado exitosamente!');
       }
     } catch (error) {
       console.error('Error fetching project:', error);
-      if (!silent) toast.error('Error al cargar proyecto');
+      toast.error('Error al cargar proyecto');
     } finally {
-      if (!silent) setLoading(false);
+      setLoading(false);
+    }
+  };
+
+  const fetchGenerationStatus = async () => {
+    try {
+      const response = await axios.get(`${API}/ai/status/${projectId}`, {
+        headers: getAuthHeader(),
+        withCredentials: true
+      });
+      setGenerationStatus(response.data);
+      
+      // Update project if status changed
+      if (response.data.status === 'completed' || response.data.status === 'error') {
+        fetchProject();
+      }
+    } catch (error) {
+      console.error('Error fetching status:', error);
     }
   };
 
@@ -100,12 +114,20 @@ const ProjectDetail = () => {
     }
   };
 
+  const formatDuration = (seconds) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    if (mins === 0) return `${secs}s`;
+    if (secs === 0) return `${mins}min`;
+    return `${mins}min ${secs}s`;
+  };
+
   const getStatusInfo = (status) => {
     const statusMap = {
       draft: { icon: <FileText className="w-5 h-5" />, text: 'Borrador', color: 'text-zinc-400', progress: 10 },
-      script_ready: { icon: <FileText className="w-5 h-5" />, text: 'Script Listo', color: 'text-blue-400', progress: 30 },
-      audio_ready: { icon: <Music className="w-5 h-5" />, text: 'Audio Listo', color: 'text-blue-400', progress: 50 },
-      generating_video: { icon: <Loader2 className="w-5 h-5 animate-spin" />, text: 'Generando Video...', color: 'text-yellow-400', progress: 75 },
+      script_ready: { icon: <FileText className="w-5 h-5" />, text: 'Script Listo', color: 'text-blue-400', progress: 25 },
+      audio_ready: { icon: <Music className="w-5 h-5" />, text: 'Audio Listo', color: 'text-blue-400', progress: 40 },
+      generating_video: { icon: <Loader2 className="w-5 h-5 animate-spin" />, text: 'Generando Video...', color: 'text-yellow-400', progress: 60 },
       completed: { icon: <CheckCircle className="w-5 h-5" />, text: 'Completado', color: 'text-green-400', progress: 100 },
       error: { icon: <AlertCircle className="w-5 h-5" />, text: 'Error', color: 'text-red-400', progress: 0 }
     };
@@ -135,6 +157,9 @@ const ProjectDetail = () => {
   }
 
   const statusInfo = getStatusInfo(project.status);
+  const segmentsTotal = generationStatus?.segments_total || project.segments_total || 0;
+  const segmentsCompleted = generationStatus?.segments_completed || project.segments_completed || 0;
+  const segmentProgress = segmentsTotal > 0 ? (segmentsCompleted / segmentsTotal) * 100 : 0;
 
   return (
     <div className="min-h-screen bg-black">
@@ -198,12 +223,52 @@ const ProjectDetail = () => {
                     data-testid="video-player"
                   />
                 ) : project.status === 'generating_video' ? (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center p-8">
                     <Loader2 className="w-16 h-16 text-blue-500 animate-spin mb-4" />
                     <h3 className="text-xl font-semibold text-white mb-2">Generando Video...</h3>
-                    <p className="text-zinc-400 text-sm mb-4">Esto puede tomar varios minutos</p>
-                    <Progress value={75} className="w-64" />
-                    <p className="text-xs text-zinc-500 mt-2">77 agentes trabajando</p>
+                    <p className="text-zinc-400 text-sm mb-6 text-center">
+                      {segmentsTotal > 1 
+                        ? `Generando ${segmentsTotal} segmentos y concatenando automáticamente`
+                        : 'Esto puede tomar varios minutos'}
+                    </p>
+                    
+                    {/* Segment Progress */}
+                    {segmentsTotal > 0 && (
+                      <div className="w-full max-w-md space-y-3">
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="text-zinc-400 flex items-center gap-2">
+                            <Layers className="w-4 h-4" />
+                            Segmentos
+                          </span>
+                          <span className="text-white font-medium">
+                            {segmentsCompleted} / {segmentsTotal}
+                          </span>
+                        </div>
+                        <Progress value={segmentProgress} className="h-3" />
+                        
+                        {/* Individual Segments */}
+                        {generationStatus?.segments && (
+                          <div className="flex gap-1 mt-2">
+                            {generationStatus.segments.map((seg, i) => (
+                              <div
+                                key={i}
+                                className={`flex-1 h-2 rounded-full transition-colors ${
+                                  seg.status === 'completed' ? 'bg-green-500' :
+                                  seg.status === 'generating' ? 'bg-blue-500 animate-pulse' :
+                                  seg.status === 'error' ? 'bg-red-500' :
+                                  'bg-zinc-700'
+                                }`}
+                                title={`Segmento ${i + 1}: ${seg.status} (${seg.duration}s)`}
+                              />
+                            ))}
+                          </div>
+                        )}
+                        
+                        <p className="text-xs text-zinc-500 text-center mt-2">
+                          77 agentes trabajando en paralelo
+                        </p>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
@@ -265,7 +330,7 @@ const ProjectDetail = () => {
               >
                 <h3 className="text-lg font-semibold text-white mb-4">Publicar en Redes Sociales</h3>
                 <p className="text-zinc-400 text-sm mb-4">
-                  Descarga tu video y súbelo a tus redes sociales favoritas. El contenido es 100% tuyo con copyright libre.
+                  Descarga tu video de {formatDuration(project.target_duration || 60)} y súbelo a tus redes. El contenido es 100% tuyo con copyright libre.
                 </p>
                 <div className="flex flex-wrap gap-3">
                   {[
@@ -309,6 +374,21 @@ const ProjectDetail = () => {
                   <p className="text-sm text-zinc-300">{project.prompt}</p>
                 </div>
                 
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <div className="text-xs text-zinc-500 mb-1">Duración</div>
+                    <p className="text-lg font-bold text-gradient">
+                      {formatDuration(project.target_duration || 60)}
+                    </p>
+                  </div>
+                  <div>
+                    <div className="text-xs text-zinc-500 mb-1">Segmentos</div>
+                    <p className="text-lg font-bold text-white">
+                      {segmentsTotal}
+                    </p>
+                  </div>
+                </div>
+                
                 <div>
                   <div className="text-xs text-zinc-500 mb-1">Tipo de Video</div>
                   <p className="text-sm text-white capitalize">{project.video_type}</p>
@@ -323,7 +403,7 @@ const ProjectDetail = () => {
                 </div>
 
                 <div>
-                  <div className="text-xs text-zinc-500 mb-2">Progreso</div>
+                  <div className="text-xs text-zinc-500 mb-2">Progreso General</div>
                   <Progress value={statusInfo.progress} className="mb-2" />
                   <div className={`text-sm flex items-center gap-1.5 ${statusInfo.color}`}>
                     {statusInfo.icon}
@@ -347,8 +427,8 @@ const ProjectDetail = () => {
                 </div>
                 <div className="bg-zinc-800/50 rounded-lg p-3 max-h-60 overflow-y-auto">
                   <pre className="text-xs text-zinc-300 whitespace-pre-wrap font-mono">
-                    {project.script.substring(0, 500)}
-                    {project.script.length > 500 && '...'}
+                    {project.script.substring(0, 800)}
+                    {project.script.length > 800 && '...'}
                   </pre>
                 </div>
               </motion.div>
