@@ -3,14 +3,14 @@ import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Zap, ArrowLeft, ArrowRight, Sparkles, FileText, Music, Video,
-  Loader2, CheckCircle, RefreshCw, Play, Volume2
+  Loader2, CheckCircle, RefreshCw, Play, Volume2, Clock
 } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
 import { Label } from '../components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
-import { Progress } from '../components/ui/progress';
+import { Slider } from '../components/ui/slider';
 import { useAuth } from '../contexts/AuthContext';
 import axios from 'axios';
 import { toast } from 'sonner';
@@ -28,16 +28,17 @@ const CreateProject = () => {
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
   const [videoType, setVideoType] = useState('standard');
+  const [targetDuration, setTargetDuration] = useState(60); // Default 1 minute
   
   // Generation state
   const [projectId, setProjectId] = useState(null);
   const [script, setScript] = useState('');
   const [voices, setVoices] = useState([]);
-  const [selectedVoice, setSelectedVoice] = useState('21m00Tcm4TlvDq8ikWAM');
+  const [selectedVoice, setSelectedVoice] = useState('nova');
   const [audioUrl, setAudioUrl] = useState(null);
-  const [videoDuration, setVideoDuration] = useState(4);
   const [videoSize, setVideoSize] = useState('1280x720');
   const [generatingVideo, setGeneratingVideo] = useState(false);
+  const [segmentsInfo, setSegmentsInfo] = useState({ total: 0, completed: 0 });
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -61,6 +62,35 @@ const CreateProject = () => {
     }
   };
 
+  const formatDuration = (seconds) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    if (mins === 0) return `${secs}s`;
+    if (secs === 0) return `${mins}min`;
+    return `${mins}min ${secs}s`;
+  };
+
+  const calculateSegments = (duration) => {
+    let remaining = duration;
+    let count = 0;
+    while (remaining > 0) {
+      if (remaining >= 12) {
+        count++;
+        remaining -= 12;
+      } else if (remaining >= 8) {
+        count++;
+        remaining -= 8;
+      } else if (remaining >= 4) {
+        count++;
+        remaining -= 4;
+      } else {
+        if (count === 0) count = 1;
+        break;
+      }
+    }
+    return count;
+  };
+
   const handleCreateProject = async () => {
     if (!title || !prompt) {
       toast.error('Por favor completa todos los campos');
@@ -70,7 +100,7 @@ const CreateProject = () => {
     setLoading(true);
     try {
       const response = await axios.post(`${API}/projects/`, 
-        { title, prompt, video_type: videoType },
+        { title, prompt, video_type: videoType, target_duration: targetDuration },
         { headers: getAuthHeader(), withCredentials: true }
       );
       setProjectId(response.data.project_id);
@@ -87,11 +117,12 @@ const CreateProject = () => {
     setLoading(true);
     try {
       const response = await axios.post(`${API}/ai/generate-script`,
-        { project_id: projectId, prompt },
+        { project_id: projectId, prompt, target_duration: targetDuration },
         { headers: getAuthHeader(), withCredentials: true }
       );
       setScript(response.data.script);
-      toast.success('Script generado por 77 agentes');
+      setSegmentsInfo({ total: response.data.segments_count, completed: 0 });
+      toast.success(`Script generado con ${response.data.segments_count} escenas`);
       setStep(3);
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Error al generar script');
@@ -108,18 +139,17 @@ const CreateProject = () => {
 
     setLoading(true);
     try {
-      // Extract narration from script
-      const narrationMatch = script.match(/\[NARRATION\]([\s\S]*?)(?=\[|$)/g);
-      const narrationText = narrationMatch 
-        ? narrationMatch.map(n => n.replace('[NARRATION]', '').trim()).join(' ')
-        : script.substring(0, 500);
+      // Extract all narration from script
+      const narrationRegex = /NARRATION:\s*([\s\S]*?)(?=\[SCENE|\[VISUAL|$)/gi;
+      const matches = [...script.matchAll(narrationRegex)];
+      const narrationText = matches.map(m => m[1].trim()).filter(t => t).join(' ') || script.substring(0, 1000);
 
       const response = await axios.post(`${API}/ai/generate-audio`,
-        { project_id: projectId, text: narrationText, voice_id: selectedVoice },
+        { project_id: projectId, text: narrationText, voice: selectedVoice, model: 'tts-1-hd' },
         { headers: getAuthHeader(), withCredentials: true }
       );
       setAudioUrl(response.data.audio_url);
-      toast.success('Audio generado');
+      toast.success('Audio HD generado con OpenAI TTS');
       setStep(4);
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Error al generar audio');
@@ -132,22 +162,23 @@ const CreateProject = () => {
     setGeneratingVideo(true);
     try {
       // Extract scene descriptions for video prompt
-      const sceneMatch = script.match(/\[SCENE\]([\s\S]*?)(?=\[|$)/g);
+      const sceneMatch = script.match(/VISUAL:\s*([\s\S]*?)(?=NARRATION:|$|\[SCENE)/gi);
       const videoPrompt = sceneMatch 
-        ? sceneMatch.map(s => s.replace('[SCENE]', '').trim()).join('. ')
+        ? sceneMatch.map(s => s.replace(/VISUAL:\s*/i, '').trim()).join('. ')
         : prompt;
 
-      await axios.post(`${API}/ai/generate-video`,
+      const response = await axios.post(`${API}/ai/generate-video`,
         { 
           project_id: projectId, 
           prompt: videoPrompt,
-          duration: videoDuration,
+          target_duration: targetDuration,
           size: videoSize
         },
         { headers: getAuthHeader(), withCredentials: true }
       );
       
-      toast.success('Video en generación. Esto puede tomar varios minutos.');
+      setSegmentsInfo({ total: response.data.segments_total, completed: 0 });
+      toast.success(`Generando ${response.data.segments_total} segmentos de video (${formatDuration(targetDuration)})`);
       navigate(`/project/${projectId}`);
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Error al iniciar generación');
@@ -160,6 +191,15 @@ const CreateProject = () => {
     { num: 2, title: 'Script', icon: <FileText className="w-5 h-5" /> },
     { num: 3, title: 'Audio', icon: <Music className="w-5 h-5" /> },
     { num: 4, title: 'Video', icon: <Video className="w-5 h-5" /> }
+  ];
+
+  const durationPresets = [
+    { label: '30s', value: 30 },
+    { label: '1 min', value: 60 },
+    { label: '2 min', value: 120 },
+    { label: '5 min', value: 300 },
+    { label: '10 min', value: 600 },
+    { label: '15 min', value: 900 }
   ];
 
   return (
@@ -248,6 +288,52 @@ const CreateProject = () => {
                   />
                 </div>
 
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-zinc-400">Duración del video</Label>
+                    <span className="text-lg font-bold text-gradient">
+                      {formatDuration(targetDuration)}
+                    </span>
+                  </div>
+                  
+                  {/* Duration Presets */}
+                  <div className="flex flex-wrap gap-2">
+                    {durationPresets.map((preset) => (
+                      <button
+                        key={preset.value}
+                        onClick={() => setTargetDuration(preset.value)}
+                        className={`px-4 py-2 rounded-lg text-sm font-medium transition-all
+                          ${targetDuration === preset.value 
+                            ? 'bg-blue-500 text-white' 
+                            : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'}`}
+                        data-testid={`duration-${preset.value}`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Custom Slider */}
+                  <Slider
+                    value={[targetDuration]}
+                    onValueChange={(v) => setTargetDuration(v[0])}
+                    min={10}
+                    max={900}
+                    step={10}
+                    className="py-4"
+                    data-testid="duration-slider"
+                  />
+                  
+                  <div className="flex items-center justify-between text-sm text-zinc-500">
+                    <span>10s</span>
+                    <span className="flex items-center gap-2">
+                      <Clock className="w-4 h-4" />
+                      {calculateSegments(targetDuration)} segmentos de video
+                    </span>
+                    <span>15min</span>
+                  </div>
+                </div>
+
                 <div className="space-y-2">
                   <Label className="text-zinc-400">Tipo de video</Label>
                   <Select value={videoType} onValueChange={setVideoType}>
@@ -292,13 +378,22 @@ const CreateProject = () => {
             >
               <div className="text-center">
                 <h1 className="text-3xl font-bold text-white mb-2">Generando Script</h1>
-                <p className="text-zinc-400">GPT-5.2 está creando el guión perfecto</p>
+                <p className="text-zinc-400">
+                  GPT-5.2 creará {calculateSegments(targetDuration)} escenas para {formatDuration(targetDuration)} de video
+                </p>
               </div>
 
               <div className="card-dark space-y-6">
                 <div className="p-4 bg-zinc-800/50 rounded-lg">
                   <div className="text-sm text-zinc-400 mb-2">Tu idea:</div>
                   <p className="text-white">{prompt}</p>
+                  <div className="mt-2 flex items-center gap-4 text-sm text-zinc-500">
+                    <span className="flex items-center gap-1">
+                      <Clock className="w-4 h-4" />
+                      {formatDuration(targetDuration)}
+                    </span>
+                    <span>{calculateSegments(targetDuration)} escenas</span>
+                  </div>
                 </div>
 
                 {script ? (
@@ -319,7 +414,7 @@ const CreateProject = () => {
                     <Textarea
                       value={script}
                       onChange={(e) => setScript(e.target.value)}
-                      className="input-dark min-h-[300px] font-mono text-sm"
+                      className="input-dark min-h-[400px] font-mono text-sm"
                       data-testid="script-textarea"
                     />
                     <Button
@@ -341,12 +436,12 @@ const CreateProject = () => {
                     {loading ? (
                       <>
                         <Loader2 className="w-5 h-5 animate-spin mr-2" />
-                        Generando script...
+                        Generando script con {calculateSegments(targetDuration)} escenas...
                       </>
                     ) : (
                       <>
                         <Sparkles className="w-5 h-5 mr-2" />
-                        Generar Script con IA
+                        Generar Script con GPT-5.2
                       </>
                     )}
                   </Button>
@@ -366,32 +461,36 @@ const CreateProject = () => {
             >
               <div className="text-center">
                 <h1 className="text-3xl font-bold text-white mb-2">Generando Audio</h1>
-                <p className="text-zinc-400">ElevenLabs creará la voz perfecta</p>
+                <p className="text-zinc-400">OpenAI TTS HD creará la voz perfecta</p>
               </div>
 
               <div className="card-dark space-y-6">
                 <div className="space-y-2">
                   <Label className="text-zinc-400">Selecciona una voz</Label>
-                  <Select value={selectedVoice} onValueChange={setSelectedVoice}>
-                    <SelectTrigger className="input-dark" data-testid="voice-select">
-                      <SelectValue placeholder="Selecciona voz" />
-                    </SelectTrigger>
-                    <SelectContent className="bg-zinc-900 border-zinc-800">
-                      {voices.map((voice) => (
-                        <SelectItem key={voice.voice_id} value={voice.voice_id}>
-                          {voice.name} {voice.labels?.accent && `(${voice.labels.accent})`}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <div className="grid grid-cols-3 gap-2">
+                    {voices.map((voice) => (
+                      <button
+                        key={voice.voice_id}
+                        onClick={() => setSelectedVoice(voice.voice_id)}
+                        className={`p-3 rounded-lg text-left transition-all
+                          ${selectedVoice === voice.voice_id 
+                            ? 'bg-blue-500/20 border border-blue-500/50' 
+                            : 'bg-zinc-800 border border-transparent hover:border-zinc-700'}`}
+                        data-testid={`voice-${voice.voice_id}`}
+                      >
+                        <div className="font-medium text-white">{voice.name}</div>
+                        <div className="text-xs text-zinc-400">{voice.description}</div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 {audioUrl ? (
                   <div className="space-y-4">
                     <div className="p-4 bg-zinc-800/50 rounded-lg">
                       <div className="flex items-center gap-3 mb-3">
-                        <Volume2 className="w-5 h-5 text-blue-400" />
-                        <span className="text-white font-medium">Audio generado</span>
+                        <Volume2 className="w-5 h-5 text-green-400" />
+                        <span className="text-white font-medium">Audio HD generado</span>
                       </div>
                       <audio 
                         controls 
@@ -419,12 +518,12 @@ const CreateProject = () => {
                     {loading ? (
                       <>
                         <Loader2 className="w-5 h-5 animate-spin mr-2" />
-                        Generando audio...
+                        Generando audio HD...
                       </>
                     ) : (
                       <>
                         <Music className="w-5 h-5 mr-2" />
-                        Generar Audio con ElevenLabs
+                        Generar Audio con OpenAI TTS HD
                       </>
                     )}
                   </Button>
@@ -453,66 +552,81 @@ const CreateProject = () => {
             >
               <div className="text-center">
                 <h1 className="text-3xl font-bold text-white mb-2">Generar Video</h1>
-                <p className="text-zinc-400">Sora 2 creará tu video hiperrealista</p>
+                <p className="text-zinc-400">
+                  Sora 2 creará {calculateSegments(targetDuration)} clips que se concatenarán automáticamente
+                </p>
               </div>
 
               <div className="card-dark space-y-6">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label className="text-zinc-400">Duración</Label>
-                    <Select value={String(videoDuration)} onValueChange={(v) => setVideoDuration(Number(v))}>
-                      <SelectTrigger className="input-dark" data-testid="duration-select">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent className="bg-zinc-900 border-zinc-800">
-                        <SelectItem value="4">4 segundos</SelectItem>
-                        <SelectItem value="8">8 segundos</SelectItem>
-                        <SelectItem value="12">12 segundos</SelectItem>
-                      </SelectContent>
-                    </Select>
+                <div className="p-4 bg-gradient-to-r from-blue-500/10 to-purple-500/10 border border-blue-500/20 rounded-lg">
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-2 text-blue-400">
+                      <Sparkles className="w-5 h-5" />
+                      <span className="font-medium">Configuración del Video</span>
+                    </div>
+                    <span className="text-2xl font-bold text-gradient">{formatDuration(targetDuration)}</span>
                   </div>
-
-                  <div className="space-y-2">
-                    <Label className="text-zinc-400">Resolución</Label>
-                    <Select value={videoSize} onValueChange={setVideoSize}>
-                      <SelectTrigger className="input-dark" data-testid="resolution-select">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent className="bg-zinc-900 border-zinc-800">
-                        <SelectItem value="1280x720">HD (1280x720)</SelectItem>
-                        <SelectItem value="1792x1024">Wide (1792x1024)</SelectItem>
-                        <SelectItem value="1024x1792">Vertical (1024x1792)</SelectItem>
-                        <SelectItem value="1024x1024">Square (1024x1024)</SelectItem>
-                      </SelectContent>
-                    </Select>
+                  
+                  <div className="grid grid-cols-2 gap-4 text-sm">
+                    <div>
+                      <span className="text-zinc-400">Segmentos:</span>
+                      <span className="text-white ml-2">{calculateSegments(targetDuration)} clips</span>
+                    </div>
+                    <div>
+                      <span className="text-zinc-400">Resolución:</span>
+                      <span className="text-white ml-2">HD 1280x720</span>
+                    </div>
+                    <div>
+                      <span className="text-zinc-400">Modelo:</span>
+                      <span className="text-white ml-2">Sora 2</span>
+                    </div>
+                    <div>
+                      <span className="text-zinc-400">Audio:</span>
+                      <span className="text-white ml-2">{audioUrl ? 'Incluido' : 'Sin audio'}</span>
+                    </div>
                   </div>
                 </div>
 
-                <div className="p-4 bg-blue-500/10 border border-blue-500/20 rounded-lg">
-                  <div className="flex items-center gap-2 text-blue-400 mb-2">
-                    <Sparkles className="w-5 h-5" />
-                    <span className="font-medium">77 Agentes listos</span>
-                  </div>
-                  <p className="text-sm text-zinc-400">
-                    La generación de video puede tomar entre 2-10 minutos dependiendo de la duración seleccionada.
+                <div className="space-y-2">
+                  <Label className="text-zinc-400">Resolución</Label>
+                  <Select value={videoSize} onValueChange={setVideoSize}>
+                    <SelectTrigger className="input-dark" data-testid="resolution-select">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="bg-zinc-900 border-zinc-800">
+                      <SelectItem value="1280x720">HD Horizontal (1280x720)</SelectItem>
+                      <SelectItem value="1792x1024">Ultra Wide (1792x1024)</SelectItem>
+                      <SelectItem value="1024x1792">Vertical/TikTok (1024x1792)</SelectItem>
+                      <SelectItem value="1024x1024">Cuadrado/Instagram (1024x1024)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-lg">
+                  <p className="text-sm text-yellow-200">
+                    <strong>Tiempo estimado:</strong> {Math.ceil(calculateSegments(targetDuration) * 3)} - {Math.ceil(calculateSegments(targetDuration) * 8)} minutos
+                    <br />
+                    <span className="text-yellow-300/70">
+                      Cada segmento toma 2-8 minutos. Los segmentos se concatenan automáticamente con ffmpeg.
+                    </span>
                   </p>
                 </div>
 
                 <Button
                   onClick={handleGenerateVideo}
                   disabled={generatingVideo}
-                  className="w-full btn-primary h-12 animate-pulse-glow"
+                  className="w-full btn-primary h-14 text-lg animate-pulse-glow"
                   data-testid="generate-video-btn"
                 >
                   {generatingVideo ? (
                     <>
-                      <Loader2 className="w-5 h-5 animate-spin mr-2" />
+                      <Loader2 className="w-6 h-6 animate-spin mr-2" />
                       Iniciando generación...
                     </>
                   ) : (
                     <>
-                      <Play className="w-5 h-5 mr-2" />
-                      Generar Video con Sora 2
+                      <Play className="w-6 h-6 mr-2" />
+                      Generar {formatDuration(targetDuration)} de Video
                     </>
                   )}
                 </Button>
