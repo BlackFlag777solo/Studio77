@@ -94,7 +94,7 @@ class SeventySevenAgentsAPITester:
         success, response_data = self.test_api_endpoint("GET", "stats", 200, test_name="Stats API")
         
         if success and response_data:
-            agents_online = response_data[1].get('agents_online', 0)
+            agents_online = response_data.get('agents_online', 0)
             if agents_online == 77:
                 return self.log_result("Stats - 77 Agents Online", True, f"Found {agents_online} agents online")
             else:
