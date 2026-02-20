@@ -792,8 +792,27 @@ async def generate_audio(req: GenerateAudioRequest, user: dict = Depends(get_cur
         return {"audio_url": audio_url, "status": "success"}
     
     except Exception as e:
-        logger.error(f"Audio generation error: {e}")
-        raise HTTPException(status_code=500, detail=f"Audio generation failed: {str(e)}")
+        error_str = str(e)
+        logger.error(f"Audio generation error: {error_str}")
+        
+        # Handle specific error cases
+        if "budget" in error_str.lower() or "exceeded" in error_str.lower():
+            raise HTTPException(
+                status_code=402, 
+                detail="Budget exceeded. Please add more balance to your Universal Key in Profile → Universal Key → Add Balance"
+            )
+        elif "401" in error_str or "unauthorized" in error_str.lower():
+            raise HTTPException(
+                status_code=401,
+                detail="API key invalid or expired. Please check your Universal Key configuration."
+            )
+        elif "unusual_activity" in error_str.lower() or "abuse" in error_str.lower():
+            raise HTTPException(
+                status_code=403,
+                detail="Service temporarily unavailable. Please try again later or contact support."
+            )
+        
+        raise HTTPException(status_code=500, detail=f"Audio generation failed: {error_str}")
 
 @ai_router.post("/generate-video")
 async def generate_video(req: GenerateVideoRequest, background_tasks: BackgroundTasks, user: dict = Depends(get_current_user)):
