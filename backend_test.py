@@ -232,7 +232,7 @@ class SeventySevenAgentsAPITester:
         )
         
         if success and response_data:
-            script = response_data[1].get('script', '')
+            script = response_data.get('script', '')
             if len(script) > 50:  # Basic validation that we got a substantial script
                 return self.log_result("Script Generation - Content Length", True, f"Generated script with {len(script)} characters")
             else:
