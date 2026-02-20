@@ -180,7 +180,7 @@ class SeventySevenAgentsAPITester:
         )
         
         if success and response_data:
-            project_id = response_data[1].get('project_id')
+            project_id = response_data.get('project_id')
             if project_id:
                 self.test_project_id = project_id
                 return self.log_result("Project Creation - ID Generated", True, f"Project ID: {project_id}")
