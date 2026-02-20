@@ -56,29 +56,37 @@ class SeventySevenAgentsAPITester:
             elif method == 'DELETE':
                 response = requests.delete(url, headers=headers, timeout=30)
             else:
-                return self.log_result(test_name, False, f"Unsupported method: {method}")
+                self.log_result(test_name, False, f"Unsupported method: {method}")
+                return False, None
 
             success = response.status_code == expected_status
             
             if success:
                 try:
                     response_json = response.json()
-                    return self.log_result(test_name, True, f"Status: {response.status_code}", response_json)
+                    self.log_result(test_name, True, f"Status: {response.status_code}", response_json)
+                    return True, response_json
                 except:
-                    return self.log_result(test_name, True, f"Status: {response.status_code} (no JSON response)")
+                    self.log_result(test_name, True, f"Status: {response.status_code} (no JSON response)")
+                    return True, None
             else:
                 try:
                     error_detail = response.json()
-                    return self.log_result(test_name, False, f"Expected {expected_status}, got {response.status_code}: {error_detail}")
+                    self.log_result(test_name, False, f"Expected {expected_status}, got {response.status_code}: {error_detail}")
+                    return False, error_detail
                 except:
-                    return self.log_result(test_name, False, f"Expected {expected_status}, got {response.status_code}: {response.text[:200]}")
+                    self.log_result(test_name, False, f"Expected {expected_status}, got {response.status_code}: {response.text[:200]}")
+                    return False, None
 
         except requests.exceptions.Timeout:
-            return self.log_result(test_name, False, "Request timeout (30s)")
+            self.log_result(test_name, False, "Request timeout (30s)")
+            return False, None
         except requests.exceptions.ConnectionError:
-            return self.log_result(test_name, False, "Connection error - service may be down")
+            self.log_result(test_name, False, "Connection error - service may be down")
+            return False, None
         except Exception as e:
-            return self.log_result(test_name, False, f"Unexpected error: {str(e)}")
+            self.log_result(test_name, False, f"Unexpected error: {str(e)}")
+            return False, None
 
     def test_stats_endpoint(self):
         """Test stats endpoint - should return 77 agents online"""
