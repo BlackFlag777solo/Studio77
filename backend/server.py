@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Response, UploadFile, File, BackgroundTasks
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, Response, BackgroundTasks
 from fastapi.responses import FileResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -15,6 +15,9 @@ import bcrypt
 import httpx
 import base64
 import asyncio
+import subprocess
+import json
+import math
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -52,6 +55,13 @@ VIDEOS_DIR = GENERATED_DIR / "videos"
 VIDEOS_DIR.mkdir(exist_ok=True)
 AUDIO_DIR = GENERATED_DIR / "audio"
 AUDIO_DIR.mkdir(exist_ok=True)
+SEGMENTS_DIR = GENERATED_DIR / "segments"
+SEGMENTS_DIR.mkdir(exist_ok=True)
+
+# ============ VIDEO GENERATION CONFIG ============
+# Sora 2 supports: 4, 8, 12 seconds per clip
+MAX_CLIP_DURATION = 12  # seconds
+MAX_VIDEO_DURATION = 15 * 60  # 15 minutes in seconds
 
 # ============ MODELS ============
 
@@ -81,6 +91,7 @@ class ProjectCreate(BaseModel):
     title: str
     prompt: str
     video_type: Literal["standard", "music", "narration"] = "standard"
+    target_duration: int = 60  # Target duration in seconds (default 1 minute)
 
 class ProjectResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -89,28 +100,42 @@ class ProjectResponse(BaseModel):
     title: str
     prompt: str
     video_type: str
+    target_duration: int
     status: str
     script: Optional[str] = None
     audio_url: Optional[str] = None
     video_url: Optional[str] = None
     thumbnail_url: Optional[str] = None
+    segments_completed: int = 0
+    segments_total: int = 0
     created_at: datetime
     updated_at: datetime
 
 class GenerateScriptRequest(BaseModel):
     project_id: str
     prompt: str
+    target_duration: int = 60  # seconds
 
 class GenerateAudioRequest(BaseModel):
     project_id: str
     text: str
-    voice_id: str = "21m00Tcm4TlvDq8ikWAM"  # Default ElevenLabs voice
+    voice: str = "nova"  # OpenAI TTS voice
+    model: str = "tts-1-hd"  # High quality
 
 class GenerateVideoRequest(BaseModel):
     project_id: str
     prompt: str
-    duration: int = 4
+    target_duration: int = 60  # seconds (up to 15 minutes = 900)
     size: str = "1280x720"
+
+class VideoSegment(BaseModel):
+    segment_id: str
+    project_id: str
+    sequence: int
+    prompt: str
+    duration: int
+    status: str
+    video_path: Optional[str] = None
 
 # ============ HELPER FUNCTIONS ============
 
@@ -170,6 +195,110 @@ async def get_current_user(request: Request) -> dict:
     
     return user
 
+def calculate_segments(target_duration: int) -> List[int]:
+    """
+    Calculate optimal segment durations for a target video length.
+    Sora 2 supports: 4, 8, 12 seconds per clip.
+    Returns list of segment durations.
+    """
+    if target_duration <= 0:
+        return [4]
+    
+    # Cap at maximum duration (15 minutes)
+    target_duration = min(target_duration, MAX_VIDEO_DURATION)
+    
+    segments = []
+    remaining = target_duration
+    
+    while remaining > 0:
+        if remaining >= 12:
+            segments.append(12)
+            remaining -= 12
+        elif remaining >= 8:
+            segments.append(8)
+            remaining -= 8
+        elif remaining >= 4:
+            segments.append(4)
+            remaining -= 4
+        else:
+            # For remaining < 4 seconds, use 4 second clip
+            if len(segments) == 0:
+                segments.append(4)
+            break
+    
+    return segments
+
+async def concatenate_videos(video_paths: List[str], output_path: str) -> bool:
+    """
+    Concatenate multiple video files using ffmpeg.
+    """
+    if not video_paths:
+        return False
+    
+    if len(video_paths) == 1:
+        # Just copy the single video
+        subprocess.run(['cp', video_paths[0], output_path], check=True)
+        return True
+    
+    try:
+        # Create a file list for ffmpeg
+        list_file = SEGMENTS_DIR / f"concat_list_{uuid.uuid4().hex[:8]}.txt"
+        with open(list_file, 'w') as f:
+            for path in video_paths:
+                f.write(f"file '{path}'\n")
+        
+        # Concatenate using ffmpeg
+        cmd = [
+            'ffmpeg', '-y',
+            '-f', 'concat',
+            '-safe', '0',
+            '-i', str(list_file),
+            '-c', 'copy',
+            output_path
+        ]
+        
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        
+        # Clean up list file
+        list_file.unlink(missing_ok=True)
+        
+        if result.returncode != 0:
+            logger.error(f"FFmpeg concat error: {result.stderr}")
+            return False
+        
+        return True
+    except Exception as e:
+        logger.error(f"Video concatenation error: {e}")
+        return False
+
+async def merge_audio_video(video_path: str, audio_path: str, output_path: str) -> bool:
+    """
+    Merge audio track with video using ffmpeg.
+    """
+    try:
+        cmd = [
+            'ffmpeg', '-y',
+            '-i', video_path,
+            '-i', audio_path,
+            '-c:v', 'copy',
+            '-c:a', 'aac',
+            '-map', '0:v:0',
+            '-map', '1:a:0',
+            '-shortest',
+            output_path
+        ]
+        
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        
+        if result.returncode != 0:
+            logger.error(f"FFmpeg merge error: {result.stderr}")
+            return False
+        
+        return True
+    except Exception as e:
+        logger.error(f"Audio-video merge error: {e}")
+        return False
+
 # ============ AUTH ENDPOINTS ============
 
 @auth_router.post("/register", response_model=TokenResponse)
@@ -188,6 +317,7 @@ async def register(user_data: UserCreate):
         "name": user_data.name,
         "password": hashed_password,
         "picture": None,
+        "role": "user",
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     
@@ -239,9 +369,9 @@ async def exchange_session(request: Request, response: Response):
         raise HTTPException(status_code=400, detail="session_id required")
     
     # Call Emergent Auth API
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient() as http_client:
         try:
-            res = await client.get(
+            res = await http_client.get(
                 "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
                 headers={"X-Session-ID": session_id}
             )
@@ -264,6 +394,7 @@ async def exchange_session(request: Request, response: Response):
             "email": email,
             "name": data.get("name", "User"),
             "picture": data.get("picture"),
+            "role": "user",
             "created_at": datetime.now(timezone.utc).isoformat()
         }
         await db.users.insert_one(user)
@@ -340,17 +471,23 @@ async def create_project(project: ProjectCreate, user: dict = Depends(get_curren
     project_id = f"proj_{uuid.uuid4().hex[:12]}"
     now = datetime.now(timezone.utc)
     
+    # Validate target duration (max 15 minutes)
+    target_duration = min(project.target_duration, MAX_VIDEO_DURATION)
+    
     project_doc = {
         "project_id": project_id,
         "user_id": user["user_id"],
         "title": project.title,
         "prompt": project.prompt,
         "video_type": project.video_type,
+        "target_duration": target_duration,
         "status": "draft",
         "script": None,
         "audio_url": None,
         "video_url": None,
         "thumbnail_url": None,
+        "segments_completed": 0,
+        "segments_total": 0,
         "created_at": now.isoformat(),
         "updated_at": now.isoformat()
     }
@@ -363,7 +500,10 @@ async def create_project(project: ProjectCreate, user: dict = Depends(get_curren
         title=project.title,
         prompt=project.prompt,
         video_type=project.video_type,
+        target_duration=target_duration,
         status="draft",
+        segments_completed=0,
+        segments_total=0,
         created_at=now,
         updated_at=now
     )
@@ -390,11 +530,14 @@ async def get_projects(user: dict = Depends(get_current_user)):
             title=p["title"],
             prompt=p["prompt"],
             video_type=p["video_type"],
+            target_duration=p.get("target_duration", 60),
             status=p["status"],
             script=p.get("script"),
             audio_url=p.get("audio_url"),
             video_url=p.get("video_url"),
             thumbnail_url=p.get("thumbnail_url"),
+            segments_completed=p.get("segments_completed", 0),
+            segments_total=p.get("segments_total", 0),
             created_at=created_at,
             updated_at=updated_at
         ))
@@ -424,11 +567,14 @@ async def get_project(project_id: str, user: dict = Depends(get_current_user)):
         title=project["title"],
         prompt=project["prompt"],
         video_type=project["video_type"],
+        target_duration=project.get("target_duration", 60),
         status=project["status"],
         script=project.get("script"),
         audio_url=project.get("audio_url"),
         video_url=project.get("video_url"),
         thumbnail_url=project.get("thumbnail_url"),
+        segments_completed=project.get("segments_completed", 0),
+        segments_total=project.get("segments_total", 0),
         created_at=created_at,
         updated_at=updated_at
     )
@@ -442,13 +588,16 @@ async def delete_project(project_id: str, user: dict = Depends(get_current_user)
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Project not found")
     
+    # Also delete segments
+    await db.video_segments.delete_many({"project_id": project_id})
+    
     return {"message": "Project deleted successfully"}
 
 # ============ AI GENERATION ENDPOINTS ============
 
 @ai_router.post("/generate-script")
 async def generate_script(req: GenerateScriptRequest, user: dict = Depends(get_current_user)):
-    """Generate a video script using GPT-5.2"""
+    """Generate a video script using GPT-5.2 optimized for segment generation"""
     from emergentintegrations.llm.chat import LlmChat, UserMessage
     
     # Verify project ownership
@@ -463,35 +612,66 @@ async def generate_script(req: GenerateScriptRequest, user: dict = Depends(get_c
     if not api_key:
         raise HTTPException(status_code=500, detail="AI service not configured")
     
+    # Calculate number of segments needed
+    segments = calculate_segments(req.target_duration)
+    num_segments = len(segments)
+    
     try:
         chat = LlmChat(
             api_key=api_key,
             session_id=f"script_{req.project_id}",
-            system_message="""You are a professional video scriptwriter. Create engaging, creative scripts for AI-generated videos.
-            The script should be visual and descriptive, suitable for video generation AI.
-            Keep it concise but impactful. Include scene descriptions and any narration text.
-            Format: Start with [SCENE] markers for each scene, followed by description and [NARRATION] for voice-over text."""
+            system_message=f"""You are a professional video scriptwriter for AI-generated videos.
+            
+You must create a script divided into exactly {num_segments} SCENES.
+Each scene will be converted to a {segments[0]}-12 second video clip.
+
+FORMAT YOUR RESPONSE EXACTLY LIKE THIS:
+
+[SCENE 1]
+VISUAL: Detailed description of what appears on screen (be specific, cinematic, Sora 2 compatible)
+NARRATION: The voiceover text for this scene (if any)
+
+[SCENE 2]
+VISUAL: ...
+NARRATION: ...
+
+Continue for all {num_segments} scenes.
+
+IMPORTANT RULES:
+- Each VISUAL description must be self-contained and vivid
+- Write for AI video generation (describe motion, lighting, camera angles)
+- Narration should match the visual timing
+- Keep each scene focused on ONE key moment
+- Make it cinematic and engaging
+- Total video duration target: {req.target_duration} seconds"""
         ).with_model("openai", "gpt-5.2")
         
         user_message = UserMessage(
-            text=f"Create a video script for the following concept: {req.prompt}"
+            text=f"Create a {num_segments}-scene video script for: {req.prompt}"
         )
         
         script = await chat.send_message(user_message)
         
-        # Update project with script
+        # Update project with script and segment info
         await db.projects.update_one(
             {"project_id": req.project_id},
             {
                 "$set": {
                     "script": script,
+                    "target_duration": req.target_duration,
+                    "segments_total": num_segments,
                     "status": "script_ready",
                     "updated_at": datetime.now(timezone.utc).isoformat()
                 }
             }
         )
         
-        return {"script": script, "status": "success"}
+        return {
+            "script": script, 
+            "status": "success",
+            "segments_count": num_segments,
+            "target_duration": req.target_duration
+        }
     
     except Exception as e:
         logger.error(f"Script generation error: {e}")
@@ -499,9 +679,8 @@ async def generate_script(req: GenerateScriptRequest, user: dict = Depends(get_c
 
 @ai_router.post("/generate-audio")
 async def generate_audio(req: GenerateAudioRequest, user: dict = Depends(get_current_user)):
-    """Generate audio using ElevenLabs"""
-    from elevenlabs import ElevenLabs
-    from elevenlabs.types import VoiceSettings
+    """Generate audio using OpenAI TTS (HD quality)"""
+    from emergentintegrations.llm.openai import OpenAITextToSpeech
     
     # Verify project ownership
     project = await db.projects.find_one(
@@ -511,37 +690,76 @@ async def generate_audio(req: GenerateAudioRequest, user: dict = Depends(get_cur
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     
-    api_key = os.environ.get("ELEVENLABS_API_KEY")
+    api_key = os.environ.get("EMERGENT_LLM_KEY")
     if not api_key:
-        raise HTTPException(status_code=500, detail="ElevenLabs not configured")
+        raise HTTPException(status_code=500, detail="TTS service not configured")
     
     try:
-        eleven_client = ElevenLabs(api_key=api_key)
+        tts = OpenAITextToSpeech(api_key=api_key)
         
-        voice_settings = VoiceSettings(
-            stability=0.5,
-            similarity_boost=0.75,
-            style=0.0,
-            use_speaker_boost=True
-        )
+        # Split text if too long (4096 char limit)
+        text = req.text
+        audio_chunks = []
         
-        audio_generator = eleven_client.text_to_speech.convert(
-            text=req.text,
-            voice_id=req.voice_id,
-            model_id="eleven_multilingual_v2",
-            voice_settings=voice_settings
-        )
+        while text:
+            chunk = text[:4000]  # Leave some margin
+            text = text[4000:]
+            
+            # Find a good break point
+            if text and chunk[-1] not in '.!?\n':
+                last_period = chunk.rfind('.')
+                last_newline = chunk.rfind('\n')
+                break_point = max(last_period, last_newline)
+                if break_point > 0:
+                    text = chunk[break_point+1:] + text
+                    chunk = chunk[:break_point+1]
+            
+            audio_bytes = await tts.generate_speech(
+                text=chunk.strip(),
+                model=req.model,  # tts-1-hd for high quality
+                voice=req.voice,
+                response_format="mp3"
+            )
+            audio_chunks.append(audio_bytes)
         
-        # Collect audio data
-        audio_data = b""
-        for chunk in audio_generator:
-            audio_data += chunk
+        # Combine audio chunks if multiple
+        if len(audio_chunks) == 1:
+            final_audio = audio_chunks[0]
+        else:
+            # Save chunks and concatenate with ffmpeg
+            chunk_files = []
+            for i, chunk in enumerate(audio_chunks):
+                chunk_path = AUDIO_DIR / f"{req.project_id}_chunk_{i}.mp3"
+                with open(chunk_path, "wb") as f:
+                    f.write(chunk)
+                chunk_files.append(str(chunk_path))
+            
+            # Create concat file
+            concat_file = AUDIO_DIR / f"{req.project_id}_concat.txt"
+            with open(concat_file, 'w') as f:
+                for path in chunk_files:
+                    f.write(f"file '{path}'\n")
+            
+            final_path = AUDIO_DIR / f"{req.project_id}_audio.mp3"
+            subprocess.run([
+                'ffmpeg', '-y', '-f', 'concat', '-safe', '0',
+                '-i', str(concat_file), '-c', 'copy', str(final_path)
+            ], check=True)
+            
+            # Read final audio
+            with open(final_path, 'rb') as f:
+                final_audio = f.read()
+            
+            # Cleanup chunks
+            for path in chunk_files:
+                Path(path).unlink(missing_ok=True)
+            concat_file.unlink(missing_ok=True)
         
-        # Save audio file
+        # Save final audio file
         audio_filename = f"{req.project_id}_audio.mp3"
         audio_path = AUDIO_DIR / audio_filename
         with open(audio_path, "wb") as f:
-            f.write(audio_data)
+            f.write(final_audio)
         
         audio_url = f"/api/files/audio/{audio_filename}"
         
@@ -565,7 +783,7 @@ async def generate_audio(req: GenerateAudioRequest, user: dict = Depends(get_cur
 
 @ai_router.post("/generate-video")
 async def generate_video(req: GenerateVideoRequest, background_tasks: BackgroundTasks, user: dict = Depends(get_current_user)):
-    """Generate video using Sora 2"""
+    """Generate video using Sora 2 with multi-segment support for long videos"""
     # Verify project ownership
     project = await db.projects.find_one(
         {"project_id": req.project_id, "user_id": user["user_id"]},
@@ -574,12 +792,42 @@ async def generate_video(req: GenerateVideoRequest, background_tasks: Background
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     
-    # Update status to generating
+    # Calculate segments
+    target_duration = min(req.target_duration, MAX_VIDEO_DURATION)
+    segment_durations = calculate_segments(target_duration)
+    num_segments = len(segment_durations)
+    
+    # Parse script for scene prompts
+    script = project.get("script", "")
+    scene_prompts = parse_script_scenes(script, req.prompt, num_segments)
+    
+    # Create segment records
+    segments = []
+    for i, (duration, prompt) in enumerate(zip(segment_durations, scene_prompts)):
+        segment_id = f"seg_{uuid.uuid4().hex[:8]}"
+        segment = {
+            "segment_id": segment_id,
+            "project_id": req.project_id,
+            "sequence": i,
+            "prompt": prompt,
+            "duration": duration,
+            "size": req.size,
+            "status": "pending",
+            "video_path": None,
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.video_segments.insert_one(segment)
+        segments.append(segment)
+    
+    # Update project status
     await db.projects.update_one(
         {"project_id": req.project_id},
         {
             "$set": {
                 "status": "generating_video",
+                "segments_total": num_segments,
+                "segments_completed": 0,
+                "target_duration": target_duration,
                 "updated_at": datetime.now(timezone.utc).isoformat()
             }
         }
@@ -587,17 +835,43 @@ async def generate_video(req: GenerateVideoRequest, background_tasks: Background
     
     # Start video generation in background
     background_tasks.add_task(
-        generate_video_task,
+        generate_video_segments_task,
         req.project_id,
-        req.prompt,
-        req.duration,
+        segments,
         req.size
     )
     
-    return {"status": "generating", "message": "Video generation started. This may take several minutes."}
+    return {
+        "status": "generating",
+        "message": f"Generando {num_segments} segmentos de video. Duración total: {target_duration}s",
+        "segments_total": num_segments,
+        "target_duration": target_duration
+    }
 
-async def generate_video_task(project_id: str, prompt: str, duration: int, size: str):
-    """Background task for video generation"""
+def parse_script_scenes(script: str, default_prompt: str, num_segments: int) -> List[str]:
+    """Parse script to extract scene visual descriptions"""
+    import re
+    
+    prompts = []
+    
+    # Try to find [SCENE X] blocks
+    scene_pattern = r'\[SCENE\s*\d*\][\s\S]*?VISUAL:\s*([\s\S]*?)(?=NARRATION:|$|\[SCENE)'
+    matches = re.findall(scene_pattern, script, re.IGNORECASE)
+    
+    for match in matches:
+        prompt = match.strip()
+        if prompt:
+            prompts.append(prompt[:500])  # Limit prompt length
+    
+    # If we didn't find enough scenes, use default prompt variations
+    while len(prompts) < num_segments:
+        variation = f"{default_prompt} - Part {len(prompts) + 1}"
+        prompts.append(variation)
+    
+    return prompts[:num_segments]
+
+async def generate_video_segments_task(project_id: str, segments: List[dict], size: str):
+    """Background task for generating multiple video segments"""
     from emergentintegrations.llm.openai.video_generation import OpenAIVideoGeneration
     
     api_key = os.environ.get("EMERGENT_LLM_KEY")
@@ -609,44 +883,122 @@ async def generate_video_task(project_id: str, prompt: str, duration: int, size:
         )
         return
     
-    try:
-        video_gen = OpenAIVideoGeneration(api_key=api_key)
-        
-        video_filename = f"{project_id}_video.mp4"
-        video_path = str(VIDEOS_DIR / video_filename)
-        
-        video_bytes = video_gen.text_to_video(
-            prompt=prompt,
-            model="sora-2",
-            size=size,
-            duration=duration,
-            max_wait_time=600
-        )
-        
-        if video_bytes:
-            video_gen.save_video(video_bytes, video_path)
-            video_url = f"/api/files/video/{video_filename}"
+    completed_segments = []
+    
+    for segment in segments:
+        try:
+            logger.info(f"Generating segment {segment['sequence']+1}/{len(segments)} for project {project_id}")
             
-            await db.projects.update_one(
-                {"project_id": project_id},
-                {
-                    "$set": {
-                        "video_url": video_url,
-                        "status": "completed",
-                        "updated_at": datetime.now(timezone.utc).isoformat()
-                    }
-                }
+            # Update segment status
+            await db.video_segments.update_one(
+                {"segment_id": segment["segment_id"]},
+                {"$set": {"status": "generating"}}
             )
-            logger.info(f"Video generated successfully: {video_path}")
-        else:
+            
+            video_gen = OpenAIVideoGeneration(api_key=api_key)
+            
+            segment_filename = f"{project_id}_seg_{segment['sequence']:03d}.mp4"
+            segment_path = str(SEGMENTS_DIR / segment_filename)
+            
+            video_bytes = video_gen.text_to_video(
+                prompt=segment["prompt"],
+                model="sora-2",
+                size=size,
+                duration=segment["duration"],
+                max_wait_time=900  # 15 minutes timeout per segment
+            )
+            
+            if video_bytes:
+                video_gen.save_video(video_bytes, segment_path)
+                
+                # Update segment record
+                await db.video_segments.update_one(
+                    {"segment_id": segment["segment_id"]},
+                    {"$set": {"status": "completed", "video_path": segment_path}}
+                )
+                
+                completed_segments.append(segment_path)
+                
+                # Update project progress
+                await db.projects.update_one(
+                    {"project_id": project_id},
+                    {
+                        "$set": {
+                            "segments_completed": len(completed_segments),
+                            "updated_at": datetime.now(timezone.utc).isoformat()
+                        }
+                    }
+                )
+                
+                logger.info(f"Segment {segment['sequence']+1} completed: {segment_path}")
+            else:
+                await db.video_segments.update_one(
+                    {"segment_id": segment["segment_id"]},
+                    {"$set": {"status": "error"}}
+                )
+                logger.error(f"Segment {segment['sequence']+1} generation returned no data")
+        
+        except Exception as e:
+            logger.error(f"Segment {segment['sequence']+1} generation error: {e}")
+            await db.video_segments.update_one(
+                {"segment_id": segment["segment_id"]},
+                {"$set": {"status": "error"}}
+            )
+    
+    # Concatenate all completed segments
+    if completed_segments:
+        try:
+            # Sort by sequence number
+            completed_segments.sort()
+            
+            final_video_filename = f"{project_id}_video.mp4"
+            final_video_path = str(VIDEOS_DIR / final_video_filename)
+            
+            success = await concatenate_videos(completed_segments, final_video_path)
+            
+            if success:
+                video_url = f"/api/files/video/{final_video_filename}"
+                
+                # Check if we have audio to merge
+                project = await db.projects.find_one({"project_id": project_id}, {"_id": 0})
+                if project and project.get("audio_url"):
+                    audio_path = AUDIO_DIR / f"{project_id}_audio.mp3"
+                    if audio_path.exists():
+                        merged_filename = f"{project_id}_final.mp4"
+                        merged_path = str(VIDEOS_DIR / merged_filename)
+                        
+                        merge_success = await merge_audio_video(
+                            final_video_path,
+                            str(audio_path),
+                            merged_path
+                        )
+                        
+                        if merge_success:
+                            video_url = f"/api/files/video/{merged_filename}"
+                
+                await db.projects.update_one(
+                    {"project_id": project_id},
+                    {
+                        "$set": {
+                            "video_url": video_url,
+                            "status": "completed",
+                            "updated_at": datetime.now(timezone.utc).isoformat()
+                        }
+                    }
+                )
+                logger.info(f"Project {project_id} completed successfully")
+            else:
+                await db.projects.update_one(
+                    {"project_id": project_id},
+                    {"$set": {"status": "error", "updated_at": datetime.now(timezone.utc).isoformat()}}
+                )
+        except Exception as e:
+            logger.error(f"Video concatenation error: {e}")
             await db.projects.update_one(
                 {"project_id": project_id},
                 {"$set": {"status": "error", "updated_at": datetime.now(timezone.utc).isoformat()}}
             )
-            logger.error("Video generation returned no data")
-    
-    except Exception as e:
-        logger.error(f"Video generation error: {e}")
+    else:
         await db.projects.update_one(
             {"project_id": project_id},
             {"$set": {"status": "error", "updated_at": datetime.now(timezone.utc).isoformat()}}
@@ -654,54 +1006,51 @@ async def generate_video_task(project_id: str, prompt: str, duration: int, size:
 
 @ai_router.get("/voices")
 async def get_voices(user: dict = Depends(get_current_user)):
-    """Get available ElevenLabs voices"""
-    from elevenlabs import ElevenLabs
-    
-    api_key = os.environ.get("ELEVENLABS_API_KEY")
-    if not api_key:
-        # Return default voices if not configured
-        return {
-            "voices": [
-                {"voice_id": "21m00Tcm4TlvDq8ikWAM", "name": "Rachel", "labels": {"accent": "American"}},
-                {"voice_id": "AZnzlk1XvdvUeBnXmlld", "name": "Domi", "labels": {"accent": "American"}},
-                {"voice_id": "EXAVITQu4vr4xnSDxMaL", "name": "Bella", "labels": {"accent": "American"}},
-                {"voice_id": "ErXwobaYiN019PkySvjV", "name": "Antoni", "labels": {"accent": "American"}},
-                {"voice_id": "MF3mGyEYCl7XYWbV9V6O", "name": "Elli", "labels": {"accent": "American"}},
-            ]
-        }
-    
-    try:
-        eleven_client = ElevenLabs(api_key=api_key)
-        voices_response = eleven_client.voices.get_all()
-        
-        voices = []
-        for voice in voices_response.voices[:10]:  # Limit to 10 voices
-            voices.append({
-                "voice_id": voice.voice_id,
-                "name": voice.name,
-                "labels": voice.labels or {}
-            })
-        
-        return {"voices": voices}
-    except Exception as e:
-        logger.error(f"Error fetching voices: {e}")
-        raise HTTPException(status_code=500, detail="Failed to fetch voices")
+    """Get available OpenAI TTS voices"""
+    voices = [
+        {"voice_id": "alloy", "name": "Alloy", "description": "Neutral, balanced"},
+        {"voice_id": "ash", "name": "Ash", "description": "Clear, articulate"},
+        {"voice_id": "coral", "name": "Coral", "description": "Warm, friendly"},
+        {"voice_id": "echo", "name": "Echo", "description": "Smooth, calm"},
+        {"voice_id": "fable", "name": "Fable", "description": "Expressive, storytelling"},
+        {"voice_id": "nova", "name": "Nova", "description": "Energetic, upbeat"},
+        {"voice_id": "onyx", "name": "Onyx", "description": "Deep, authoritative"},
+        {"voice_id": "sage", "name": "Sage", "description": "Wise, measured"},
+        {"voice_id": "shimmer", "name": "Shimmer", "description": "Bright, cheerful"}
+    ]
+    return {"voices": voices}
 
 @ai_router.get("/status/{project_id}")
 async def get_generation_status(project_id: str, user: dict = Depends(get_current_user)):
-    """Get the current generation status of a project"""
+    """Get the current generation status of a project with segment details"""
     project = await db.projects.find_one(
         {"project_id": project_id, "user_id": user["user_id"]},
-        {"_id": 0, "status": 1, "video_url": 1, "audio_url": 1}
+        {"_id": 0}
     )
     
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     
+    # Get segment details
+    segments = await db.video_segments.find(
+        {"project_id": project_id},
+        {"_id": 0}
+    ).sort("sequence", 1).to_list(100)
+    
     return {
         "status": project.get("status"),
         "video_url": project.get("video_url"),
-        "audio_url": project.get("audio_url")
+        "audio_url": project.get("audio_url"),
+        "segments_completed": project.get("segments_completed", 0),
+        "segments_total": project.get("segments_total", 0),
+        "target_duration": project.get("target_duration", 60),
+        "segments": [
+            {
+                "sequence": s["sequence"],
+                "status": s["status"],
+                "duration": s["duration"]
+            } for s in segments
+        ]
     }
 
 # ============ FILE SERVING ENDPOINTS ============
