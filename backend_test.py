@@ -207,7 +207,7 @@ class SeventySevenAgentsAPITester:
         success, response_data = self.test_api_endpoint("GET", "ai/voices", 200, test_name="Voices API")
         
         if success and response_data:
-            voices = response_data[1].get('voices', [])
+            voices = response_data.get('voices', [])
             if len(voices) > 0:
                 return self.log_result("Voices API - Voice List", True, f"Found {len(voices)} voices available")
             else:
