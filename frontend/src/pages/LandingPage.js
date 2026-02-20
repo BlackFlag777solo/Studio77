@@ -337,7 +337,7 @@ const LandingPage = () => {
           {/* Creator Signature */}
           <div className="text-center mb-8">
             <div className="inline-flex items-center gap-3 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-500/10 to-purple-500/10 border border-white/10 mb-4">
-              <span className="text-2xl">🏴</span>
+              <span className="text-2xl">🏴‍☠️</span>
               <div className="text-left">
                 <div className="text-xs text-zinc-500 uppercase tracking-wider">Visionario y Creador</div>
                 <div className="text-lg font-bold text-gradient font-['Syne']">JC CARBI</div>
