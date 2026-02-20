@@ -674,8 +674,22 @@ IMPORTANT RULES:
         }
     
     except Exception as e:
-        logger.error(f"Script generation error: {e}")
-        raise HTTPException(status_code=500, detail=f"Script generation failed: {str(e)}")
+        error_str = str(e)
+        logger.error(f"Script generation error: {error_str}")
+        
+        # Handle specific error cases
+        if "budget" in error_str.lower() or "exceeded" in error_str.lower():
+            raise HTTPException(
+                status_code=402, 
+                detail="Budget exceeded. Please add more balance to your Universal Key in Profile → Universal Key → Add Balance"
+            )
+        elif "401" in error_str or "unauthorized" in error_str.lower():
+            raise HTTPException(
+                status_code=401,
+                detail="API key invalid or expired. Please check your Universal Key configuration."
+            )
+        
+        raise HTTPException(status_code=500, detail=f"Script generation failed: {error_str}")
 
 @ai_router.post("/generate-audio")
 async def generate_audio(req: GenerateAudioRequest, user: dict = Depends(get_current_user)):
