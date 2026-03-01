@@ -31,7 +31,7 @@ JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = 168
 
 # Create the main app
-app = FastAPI(title="77 Agents AI Video Generator")
+app = FastAPI(title="Studio77 AI Video Generator")
 
 # Create routers
 api_router = APIRouter(prefix="/api")

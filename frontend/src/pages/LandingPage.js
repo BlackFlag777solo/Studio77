@@ -353,7 +353,7 @@ const LandingPage = () => {
               <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
                 <Zap className="w-4 h-4 text-white" />
               </div>
-              <span className="text-sm text-zinc-500">2025 77 Agents. Powered by AI.</span>
+              <span className="text-sm text-zinc-500">2025 Studio77. Powered by AI.</span>
             </div>
             <div className="flex items-center gap-6">
               <a href="#" className="text-sm text-zinc-500 hover:text-white transition-colors">Términos</a>
