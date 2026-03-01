@@ -498,19 +498,19 @@ const CreateProject = () => {
 
               <div className="card-dark space-y-6">
                 <div className="space-y-2">
-                  <Label className="text-zinc-400">Selecciona una voz</Label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <Label className="text-zinc-400">Selecciona una voz (GRATIS - Microsoft Neural)</Label>
+                  <div className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto">
                     {voices.map((voice) => (
                       <button
                         key={voice.voice_id}
                         onClick={() => setSelectedVoice(voice.voice_id)}
                         className={`p-3 rounded-lg text-left transition-all
                           ${selectedVoice === voice.voice_id 
-                            ? 'bg-blue-500/20 border border-blue-500/50' 
+                            ? 'bg-green-500/20 border border-green-500/50' 
                             : 'bg-zinc-800 border border-transparent hover:border-zinc-700'}`}
                         data-testid={`voice-${voice.voice_id}`}
                       >
-                        <div className="font-medium text-white">{voice.name}</div>
+                        <div className="font-medium text-white text-sm">{voice.name}</div>
                         <div className="text-xs text-zinc-400">{voice.description}</div>
                       </button>
                     ))}
