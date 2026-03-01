@@ -35,7 +35,7 @@ const CreateProject = () => {
   const [projectId, setProjectId] = useState(null);
   const [script, setScript] = useState('');
   const [voices, setVoices] = useState([]);
-  const [selectedVoice, setSelectedVoice] = useState('nova');
+  const [selectedVoice, setSelectedVoice] = useState('es-ES-AlvaroNeural');
   const [audioUrl, setAudioUrl] = useState(null);
   const [videoSize, setVideoSize] = useState('1280x720');
   const [generatingVideo, setGeneratingVideo] = useState(false);
