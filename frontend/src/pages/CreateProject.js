@@ -493,7 +493,7 @@ const CreateProject = () => {
             >
               <div className="text-center">
                 <h1 className="text-3xl font-bold text-white mb-2">Generando Audio</h1>
-                <p className="text-zinc-400">OpenAI TTS HD creará la voz perfecta</p>
+                <p className="text-zinc-400">Edge TTS creará la voz perfecta (GRATIS)</p>
               </div>
 
               <div className="card-dark space-y-6">
