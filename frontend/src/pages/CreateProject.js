@@ -544,18 +544,18 @@ const CreateProject = () => {
                   <Button
                     onClick={handleGenerateAudio}
                     disabled={loading}
-                    className="w-full btn-primary h-12"
+                    className="w-full bg-green-600 hover:bg-green-700 text-white h-12"
                     data-testid="generate-audio-btn"
                   >
                     {loading ? (
                       <>
                         <Loader2 className="w-5 h-5 animate-spin mr-2" />
-                        Generando audio HD...
+                        Generando audio...
                       </>
                     ) : (
                       <>
                         <Music className="w-5 h-5 mr-2" />
-                        Generar Audio con OpenAI TTS HD
+                        Generar Audio GRATIS (Edge TTS)
                       </>
                     )}
                   </Button>
