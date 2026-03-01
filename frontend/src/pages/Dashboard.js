@@ -115,7 +115,7 @@ const Dashboard = () => {
             <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
               <Zap className="w-6 h-6 text-white" />
             </div>
-            <span className="text-xl font-bold text-white font-['Syne']">77 Agents</span>
+            <span className="text-xl font-bold text-white font-['Syne']">Studio77</span>
           </Link>
 
           {/* Agent Status Widget */}
