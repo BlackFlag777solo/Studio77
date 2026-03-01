@@ -171,7 +171,8 @@ const CreateProject = () => {
           project_id: projectId, 
           prompt: videoPrompt,
           target_duration: targetDuration,
-          size: videoSize
+          size: videoSize,
+          video_model: videoModel
         },
         { headers: getAuthHeader(), withCredentials: true }
       );
