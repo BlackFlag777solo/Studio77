@@ -115,8 +115,7 @@ class GenerateScriptRequest(BaseModel):
 class GenerateAudioRequest(BaseModel):
     project_id: str
     text: str
-    voice: str = "nova"
-    model: str = "tts-1-hd"
+    voice: str = "es-ES-AlvaroNeural"  # Default Spanish male voice (FREE)
 
 class GenerateVideoRequest(BaseModel):
     project_id: str
