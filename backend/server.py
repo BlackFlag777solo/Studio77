@@ -456,63 +456,49 @@ Continue for all {num_segments} scenes. Each scene is {segments[0]} seconds."""
 
 @ai_router.post("/generate-audio")
 async def generate_audio(req: GenerateAudioRequest, user: dict = Depends(get_current_user)):
-    from emergentintegrations.llm.openai import OpenAITextToSpeech
+    """Generate audio using Edge TTS (FREE - Microsoft Neural Voices)"""
+    import edge_tts
     
     project = await db.projects.find_one({"project_id": req.project_id, "user_id": user["user_id"]}, {"_id": 0})
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     
-    api_key = os.environ.get("EMERGENT_LLM_KEY")
-    if not api_key:
-        raise HTTPException(status_code=500, detail="TTS service not configured")
-    
     try:
-        tts = OpenAITextToSpeech(api_key=api_key)
-        text = req.text
-        audio_chunks = []
+        # Map voice names to Edge TTS voices
+        voice_map = {
+            "es-male": "es-ES-AlvaroNeural",
+            "es-female": "es-ES-ElviraNeural",
+            "es-mx-male": "es-MX-JorgeNeural",
+            "es-mx-female": "es-MX-DaliaNeural",
+            "en-male": "en-US-GuyNeural",
+            "en-female": "en-US-JennyNeural",
+            "en-uk-male": "en-GB-RyanNeural",
+            "en-uk-female": "en-GB-SoniaNeural",
+        }
         
-        while text:
-            chunk = text[:4000]
-            text = text[4000:]
-            if text and chunk[-1] not in '.!?\n':
-                break_point = max(chunk.rfind('.'), chunk.rfind('\n'))
-                if break_point > 0:
-                    text = chunk[break_point+1:] + text
-                    chunk = chunk[:break_point+1]
-            
-            audio_bytes = await tts.generate_speech(text=chunk.strip(), model=req.model, voice=req.voice, response_format="mp3")
-            audio_chunks.append(audio_bytes)
-        
-        if len(audio_chunks) == 1:
-            final_audio = audio_chunks[0]
-        else:
-            chunk_files = []
-            for i, chunk in enumerate(audio_chunks):
-                chunk_path = AUDIO_DIR / f"{req.project_id}_chunk_{i}.mp3"
-                with open(chunk_path, "wb") as f: f.write(chunk)
-                chunk_files.append(str(chunk_path))
-            
-            concat_file = AUDIO_DIR / f"{req.project_id}_concat.txt"
-            with open(concat_file, 'w') as f:
-                for path in chunk_files: f.write(f"file '{path}'\n")
-            
-            final_path = AUDIO_DIR / f"{req.project_id}_audio.mp3"
-            subprocess.run(['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', str(concat_file), '-c', 'copy', str(final_path)], check=True)
-            
-            with open(final_path, 'rb') as f: final_audio = f.read()
-            for path in chunk_files: Path(path).unlink(missing_ok=True)
-            concat_file.unlink(missing_ok=True)
+        # Get the voice or use default Spanish male
+        voice = voice_map.get(req.voice, req.voice if "-" in req.voice else "es-ES-AlvaroNeural")
         
         audio_filename = f"{req.project_id}_audio.mp3"
-        with open(AUDIO_DIR / audio_filename, "wb") as f: f.write(final_audio)
+        audio_path = AUDIO_DIR / audio_filename
+        
+        # Generate audio with Edge TTS
+        communicate = edge_tts.Communicate(req.text, voice)
+        await communicate.save(str(audio_path))
+        
         audio_url = f"/api/files/audio/{audio_filename}"
         
-        await db.projects.update_one({"project_id": req.project_id}, {"$set": {"audio_url": audio_url, "status": "audio_ready", "updated_at": datetime.now(timezone.utc).isoformat()}})
-        return {"audio_url": audio_url, "status": "success"}
+        await db.projects.update_one(
+            {"project_id": req.project_id}, 
+            {"$set": {"audio_url": audio_url, "status": "audio_ready", "updated_at": datetime.now(timezone.utc).isoformat()}}
+        )
+        
+        logger.info(f"Audio generated successfully with Edge TTS: {audio_filename}")
+        return {"audio_url": audio_url, "status": "success", "voice": voice}
+    
     except Exception as e:
         error_str = str(e)
         logger.error(f"Audio generation error: {error_str}")
-        if "budget" in error_str.lower(): raise HTTPException(status_code=402, detail="Budget exceeded")
         raise HTTPException(status_code=500, detail=f"Audio generation failed: {error_str}")
 
 @ai_router.post("/generate-video")
