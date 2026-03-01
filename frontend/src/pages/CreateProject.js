@@ -72,18 +72,16 @@ const CreateProject = () => {
   };
 
   const calculateSegments = (duration) => {
+    const clipDuration = videoModel === 'sora-2' ? 12 : 8;
     let remaining = duration;
     let count = 0;
     while (remaining > 0) {
-      if (remaining >= 12) {
+      if (remaining >= clipDuration) {
         count++;
-        remaining -= 12;
-      } else if (remaining >= 8) {
-        count++;
-        remaining -= 8;
+        remaining -= clipDuration;
       } else if (remaining >= 4) {
         count++;
-        remaining -= 4;
+        remaining = 0;
       } else {
         if (count === 0) count = 1;
         break;
