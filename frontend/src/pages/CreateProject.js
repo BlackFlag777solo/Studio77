@@ -348,6 +348,38 @@ const CreateProject = () => {
                   </Select>
                 </div>
 
+                <div className="space-y-2">
+                  <Label className="text-zinc-400">Motor de IA para Video</Label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setVideoModel('sora-2')}
+                      className={`p-4 rounded-xl text-left transition-all border ${
+                        videoModel === 'sora-2' 
+                          ? 'bg-blue-500/20 border-blue-500/50' 
+                          : 'bg-zinc-800/50 border-zinc-700 hover:border-zinc-600'
+                      }`}
+                      data-testid="model-sora"
+                    >
+                      <div className="font-semibold text-white mb-1">Sora 2</div>
+                      <div className="text-xs text-zinc-400">OpenAI • 12s clips • Hiperrealista</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVideoModel('veo-3.1')}
+                      className={`p-4 rounded-xl text-left transition-all border ${
+                        videoModel === 'veo-3.1' 
+                          ? 'bg-purple-500/20 border-purple-500/50' 
+                          : 'bg-zinc-800/50 border-zinc-700 hover:border-zinc-600'
+                      }`}
+                      data-testid="model-veo"
+                    >
+                      <div className="font-semibold text-white mb-1">Veo 3.1</div>
+                      <div className="text-xs text-zinc-400">Google • 8s clips • 4K disponible</div>
+                    </button>
+                  </div>
+                </div>
+
                 <Button
                   onClick={handleCreateProject}
                   disabled={loading || !title || !prompt}
