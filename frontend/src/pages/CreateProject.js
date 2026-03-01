@@ -99,7 +99,7 @@ const CreateProject = () => {
     setLoading(true);
     try {
       const response = await axios.post(`${API}/projects/`, 
-        { title, prompt, video_type: videoType, target_duration: targetDuration },
+        { title, prompt, video_type: videoType, target_duration: targetDuration, video_model: videoModel },
         { headers: getAuthHeader(), withCredentials: true }
       );
       setProjectId(response.data.project_id);
