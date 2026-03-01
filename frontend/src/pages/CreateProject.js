@@ -29,6 +29,7 @@ const CreateProject = () => {
   const [prompt, setPrompt] = useState('');
   const [videoType, setVideoType] = useState('standard');
   const [targetDuration, setTargetDuration] = useState(60); // Default 1 minute
+  const [videoModel, setVideoModel] = useState('sora-2'); // sora-2 or veo-3.1
   
   // Generation state
   const [projectId, setProjectId] = useState(null);
