@@ -605,12 +605,14 @@ const CreateProject = () => {
                       <span className="text-white ml-2">{calculateSegments(targetDuration)} clips</span>
                     </div>
                     <div>
-                      <span className="text-zinc-400">Resolución:</span>
-                      <span className="text-white ml-2">HD 1280x720</span>
+                      <span className="text-zinc-400">Motor:</span>
+                      <span className={`ml-2 font-medium ${videoModel === 'sora-2' ? 'text-blue-400' : 'text-purple-400'}`}>
+                        {videoModel === 'sora-2' ? 'Sora 2' : 'Veo 3.1'}
+                      </span>
                     </div>
                     <div>
-                      <span className="text-zinc-400">Modelo:</span>
-                      <span className="text-white ml-2">Sora 2</span>
+                      <span className="text-zinc-400">Clip:</span>
+                      <span className="text-white ml-2">{videoModel === 'sora-2' ? '12s' : '8s'} por segmento</span>
                     </div>
                     <div>
                       <span className="text-zinc-400">Audio:</span>
