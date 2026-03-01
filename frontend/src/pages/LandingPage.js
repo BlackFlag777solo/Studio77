@@ -340,7 +340,7 @@ const LandingPage = () => {
               <span className="text-2xl">🏴‍☠️</span>
               <div className="text-left">
                 <div className="text-xs text-zinc-500 uppercase tracking-wider">Visionario y Creador</div>
-                <div className="text-lg font-bold text-gradient font-['Syne']">JC CARBI</div>
+                <div className="text-lg font-bold text-gradient font-['Syne']">CARBI DESIGNS</div>
               </div>
             </div>
             <div className="text-sm font-semibold text-white tracking-widest uppercase">

@@ -149,7 +149,7 @@ const Dashboard = () => {
               <span className="text-lg">🏴‍☠️</span>
               <div>
                 <div className="text-[10px] text-zinc-500 uppercase tracking-wider">Creado por</div>
-                <div className="text-xs font-bold text-gradient">JC CARBI</div>
+                <div className="text-xs font-bold text-gradient">CARBI DESIGNS</div>
               </div>
             </div>
             <div className="text-[10px] text-zinc-500 mt-1 tracking-wider">BLACK FLAG MISSION</div>
