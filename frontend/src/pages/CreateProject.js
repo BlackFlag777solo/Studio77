@@ -144,11 +144,11 @@ const CreateProject = () => {
       const narrationText = matches.map(m => m[1].trim()).filter(t => t).join(' ') || script.substring(0, 1000);
 
       const response = await axios.post(`${API}/ai/generate-audio`,
-        { project_id: projectId, text: narrationText, voice: selectedVoice, model: 'tts-1-hd' },
+        { project_id: projectId, text: narrationText, voice: selectedVoice },
         { headers: getAuthHeader(), withCredentials: true }
       );
       setAudioUrl(response.data.audio_url);
-      toast.success('Audio HD generado con OpenAI TTS');
+      toast.success('Audio generado con Edge TTS (GRATIS)');
       setStep(4);
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Error al generar audio');
