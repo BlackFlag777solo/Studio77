@@ -689,16 +689,24 @@ async def generate_with_veo(api_key: str, prompt: str, output_path: str, size: s
 
 @ai_router.get("/voices")
 async def get_voices(user: dict = Depends(get_current_user)):
+    """Get available Edge TTS voices (FREE - Microsoft Neural)"""
     return {"voices": [
-        {"voice_id": "alloy", "name": "Alloy", "description": "Neutral, balanced"},
-        {"voice_id": "ash", "name": "Ash", "description": "Clear, articulate"},
-        {"voice_id": "coral", "name": "Coral", "description": "Warm, friendly"},
-        {"voice_id": "echo", "name": "Echo", "description": "Smooth, calm"},
-        {"voice_id": "fable", "name": "Fable", "description": "Expressive, storytelling"},
-        {"voice_id": "nova", "name": "Nova", "description": "Energetic, upbeat"},
-        {"voice_id": "onyx", "name": "Onyx", "description": "Deep, authoritative"},
-        {"voice_id": "sage", "name": "Sage", "description": "Wise, measured"},
-        {"voice_id": "shimmer", "name": "Shimmer", "description": "Bright, cheerful"}
+        # Spanish voices
+        {"voice_id": "es-ES-AlvaroNeural", "name": "Alvaro", "description": "Español España - Masculino", "lang": "es"},
+        {"voice_id": "es-ES-ElviraNeural", "name": "Elvira", "description": "Español España - Femenino", "lang": "es"},
+        {"voice_id": "es-MX-JorgeNeural", "name": "Jorge", "description": "Español México - Masculino", "lang": "es"},
+        {"voice_id": "es-MX-DaliaNeural", "name": "Dalia", "description": "Español México - Femenino", "lang": "es"},
+        {"voice_id": "es-AR-TomasNeural", "name": "Tomás", "description": "Español Argentina - Masculino", "lang": "es"},
+        {"voice_id": "es-CO-GonzaloNeural", "name": "Gonzalo", "description": "Español Colombia - Masculino", "lang": "es"},
+        # English voices
+        {"voice_id": "en-US-GuyNeural", "name": "Guy", "description": "English US - Male", "lang": "en"},
+        {"voice_id": "en-US-JennyNeural", "name": "Jenny", "description": "English US - Female", "lang": "en"},
+        {"voice_id": "en-US-AriaNeural", "name": "Aria", "description": "English US - Female Natural", "lang": "en"},
+        {"voice_id": "en-GB-RyanNeural", "name": "Ryan", "description": "English UK - Male", "lang": "en"},
+        {"voice_id": "en-GB-SoniaNeural", "name": "Sonia", "description": "English UK - Female", "lang": "en"},
+        # Portuguese
+        {"voice_id": "pt-BR-AntonioNeural", "name": "Antonio", "description": "Português Brasil - Masculino", "lang": "pt"},
+        {"voice_id": "pt-BR-FranciscaNeural", "name": "Francisca", "description": "Português Brasil - Feminino", "lang": "pt"},
     ]}
 
 @ai_router.get("/status/{project_id}")
