@@ -649,7 +649,9 @@ const CreateProject = () => {
                 <Button
                   onClick={handleGenerateVideo}
                   disabled={generatingVideo}
-                  className="w-full btn-primary h-14 text-lg animate-pulse-glow"
+                  className={`w-full h-14 text-lg animate-pulse-glow ${
+                    videoModel === 'sora-2' ? 'btn-primary' : 'bg-purple-600 hover:bg-purple-700 text-white'
+                  }`}
                   data-testid="generate-video-btn"
                 >
                   {generatingVideo ? (
@@ -660,7 +662,7 @@ const CreateProject = () => {
                   ) : (
                     <>
                       <Play className="w-6 h-6 mr-2" />
-                      Generar {formatDuration(targetDuration)} de Video
+                      Generar {formatDuration(targetDuration)} con {videoModel === 'sora-2' ? 'Sora 2' : 'Veo 3.1'}
                     </>
                   )}
                 </Button>
