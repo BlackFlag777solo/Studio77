@@ -559,32 +559,37 @@ async def generate_video_segments_task(project_id: str, segments: List[dict], si
     completed_segments = []
     
     for segment in segments:
-        try:
-            logger.info(f"Generating segment {segment['sequence']+1}/{len(segments)} with {video_model}")
-            await db.video_segments.update_one({"segment_id": segment["segment_id"]}, {"$set": {"status": "generating"}})
-            
-            segment_filename = f"{project_id}_seg_{segment['sequence']:03d}.mp4"
-            segment_path = str(SEGMENTS_DIR / segment_filename)
-            
-            if video_model == "veo-3.1":
-                # Use Gemini Veo 3.1
-                success = await generate_with_veo(gemini_key, segment["prompt"], segment_path, size, segment["duration"])
-            else:
-                # Use Sora 2
-                success = await generate_with_sora(api_key, segment["prompt"], segment_path, size, segment["duration"])
-            
-            if success:
-                await db.video_segments.update_one({"segment_id": segment["segment_id"]}, {"$set": {"status": "completed", "video_path": segment_path}})
-                completed_segments.append(segment_path)
-                await db.projects.update_one({"project_id": project_id}, {"$set": {"segments_completed": len(completed_segments), "updated_at": datetime.now(timezone.utc).isoformat()}})
-                logger.info(f"Segment {segment['sequence']+1} completed")
-            else:
-                await db.video_segments.update_one({"segment_id": segment["segment_id"]}, {"$set": {"status": "error"}})
-        except Exception as e:
-            logger.error(f"Segment {segment['sequence']+1} error: {e}")
-            await db.video_segments.update_one({"segment_id": segment["segment_id"]}, {"$set": {"status": "error"}})
+        max_retries = 2
+        for attempt in range(max_retries):
+            try:
+                logger.info(f"Generating segment {segment['sequence']+1}/{len(segments)} with {video_model} (attempt {attempt+1})")
+                await db.video_segments.update_one({"segment_id": segment["segment_id"]}, {"$set": {"status": "generating"}})
+                
+                segment_filename = f"{project_id}_seg_{segment['sequence']:03d}.mp4"
+                segment_path = str(SEGMENTS_DIR / segment_filename)
+                
+                if video_model == "veo-3.1":
+                    success = await generate_with_veo(gemini_key, segment["prompt"], segment_path, size, segment["duration"])
+                else:
+                    success = await generate_with_sora(api_key, segment["prompt"], segment_path, size, segment["duration"])
+                
+                if success:
+                    await db.video_segments.update_one({"segment_id": segment["segment_id"]}, {"$set": {"status": "completed", "video_path": segment_path}})
+                    completed_segments.append(segment_path)
+                    await db.projects.update_one({"project_id": project_id}, {"$set": {"segments_completed": len(completed_segments), "updated_at": datetime.now(timezone.utc).isoformat()}})
+                    logger.info(f"Segment {segment['sequence']+1} completed")
+                    break
+                elif attempt < max_retries - 1:
+                    logger.warning(f"Segment {segment['sequence']+1} failed, retrying...")
+                    await asyncio.sleep(5)
+                else:
+                    await db.video_segments.update_one({"segment_id": segment["segment_id"]}, {"$set": {"status": "error"}})
+            except Exception as e:
+                logger.error(f"Segment {segment['sequence']+1} error (attempt {attempt+1}): {e}")
+                if attempt >= max_retries - 1:
+                    await db.video_segments.update_one({"segment_id": segment["segment_id"]}, {"$set": {"status": "error"}})
     
-    # Concatenate all completed segments
+    # Concatenate all completed segments (even if some failed)
     if completed_segments:
         try:
             completed_segments.sort()
@@ -596,7 +601,6 @@ async def generate_video_segments_task(project_id: str, segments: List[dict], si
             if success:
                 video_url = f"/api/files/video/{final_video_filename}"
                 
-                # Merge with audio if available
                 project = await db.projects.find_one({"project_id": project_id}, {"_id": 0})
                 if project and project.get("audio_url"):
                     audio_path = AUDIO_DIR / f"{project_id}_audio.mp3"
@@ -606,15 +610,16 @@ async def generate_video_segments_task(project_id: str, segments: List[dict], si
                         if await merge_audio_video(final_video_path, str(audio_path), merged_path):
                             video_url = f"/api/files/video/{merged_filename}"
                 
-                await db.projects.update_one({"project_id": project_id}, {"$set": {"video_url": video_url, "status": "completed", "updated_at": datetime.now(timezone.utc).isoformat()}})
-                logger.info(f"Project {project_id} completed successfully with {len(completed_segments)} segments")
+                final_status = "completed" if len(completed_segments) == len(segments) else "completed_partial"
+                await db.projects.update_one({"project_id": project_id}, {"$set": {"video_url": video_url, "status": final_status, "updated_at": datetime.now(timezone.utc).isoformat()}})
+                logger.info(f"Project {project_id} {final_status} with {len(completed_segments)}/{len(segments)} segments")
             else:
-                await db.projects.update_one({"project_id": project_id}, {"$set": {"status": "error"}})
+                await db.projects.update_one({"project_id": project_id}, {"$set": {"status": "error", "updated_at": datetime.now(timezone.utc).isoformat()}})
         except Exception as e:
             logger.error(f"Concatenation error: {e}")
-            await db.projects.update_one({"project_id": project_id}, {"$set": {"status": "error"}})
+            await db.projects.update_one({"project_id": project_id}, {"$set": {"status": "error", "updated_at": datetime.now(timezone.utc).isoformat()}})
     else:
-        await db.projects.update_one({"project_id": project_id}, {"$set": {"status": "error"}})
+        await db.projects.update_one({"project_id": project_id}, {"$set": {"status": "error", "updated_at": datetime.now(timezone.utc).isoformat()}})
 
 async def generate_with_sora(api_key: str, prompt: str, output_path: str, size: str, duration: int) -> bool:
     """Generate video using OpenAI Sora 2 via emergentintegrations."""
