@@ -70,7 +70,7 @@ const ProjectDetail = () => {
       setGenerationStatus(response.data);
       
       // Update project if status changed
-      if (response.data.status === 'completed' || response.data.status === 'error') {
+      if (response.data.status === 'completed' || response.data.status === 'completed_partial' || response.data.status === 'error') {
         fetchProject();
       }
     } catch (error) {
