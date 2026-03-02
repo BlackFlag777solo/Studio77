@@ -194,12 +194,13 @@ def calculate_segments(target_duration: int, model: str = "sora-2") -> List[int]
     return segments
 
 async def concatenate_videos(video_paths: List[str], output_path: str) -> bool:
-    """Concatenate multiple video files using ffmpeg - the magic that makes 15-min videos possible."""
+    """Concatenate multiple video files using ffmpeg."""
     if not video_paths:
         return False
     
     if len(video_paths) == 1:
-        subprocess.run(['cp', video_paths[0], output_path], check=True)
+        loop = asyncio.get_event_loop()
+        await loop.run_in_executor(None, lambda: subprocess.run(['cp', video_paths[0], output_path], check=True))
         return True
     
     try:
@@ -208,7 +209,6 @@ async def concatenate_videos(video_paths: List[str], output_path: str) -> bool:
             for path in video_paths:
                 f.write(f"file '{path}'\n")
         
-        # Re-encode for seamless concatenation
         cmd = [
             'ffmpeg', '-y', '-f', 'concat', '-safe', '0',
             '-i', str(list_file),
@@ -218,7 +218,10 @@ async def concatenate_videos(video_paths: List[str], output_path: str) -> bool:
             output_path
         ]
         
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(
+            None, lambda: subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        )
         list_file.unlink(missing_ok=True)
         
         if result.returncode != 0:
