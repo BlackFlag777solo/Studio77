@@ -642,6 +642,9 @@ async def generate_with_sora(api_key: str, prompt: str, output_path: str, size: 
         return False
     except Exception as e:
         logger.error(f"Sora generation error: {e}")
+        error_str = str(e)
+        if "budget" in error_str.lower() or "exceeded" in error_str.lower() or "insufficient" in error_str.lower():
+            logger.error("BUDGET EXCEEDED - User needs to add balance")
         return False
 
 async def generate_with_veo(api_key: str, prompt: str, output_path: str, size: str, duration: int) -> bool:
