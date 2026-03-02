@@ -7,7 +7,7 @@ import sys
 from datetime import datetime
 
 class SeventySevenAgentsAPITester:
-    def __init__(self, base_url="https://prompt-to-publish.preview.emergentagent.com"):
+    def __init__(self, base_url="https://content-forge-591.preview.emergentagent.com"):
         self.base_url = base_url
         self.api_url = f"{base_url}/api"
         self.token = None
