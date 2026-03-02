@@ -240,7 +240,10 @@ async def merge_audio_video(video_path: str, audio_path: str, output_path: str) 
             '-c:v', 'copy', '-c:a', 'aac', '-map', '0:v:0', '-map', '1:a:0',
             '-shortest', output_path
         ]
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        loop = asyncio.get_event_loop()
+        result = await loop.run_in_executor(
+            None, lambda: subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        )
         return result.returncode == 0
     except Exception as e:
         logger.error(f"Audio-video merge error: {e}")
