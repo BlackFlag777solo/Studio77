@@ -621,9 +621,12 @@ async def generate_with_sora(api_key: str, prompt: str, output_path: str, size: 
     try:
         from emergentintegrations.llm.openai.video_generation import OpenAIVideoGeneration
         video_gen = OpenAIVideoGeneration(api_key=api_key)
-        video_bytes = video_gen.text_to_video(prompt=prompt, model="sora-2", size=size, duration=duration, max_wait_time=900)
+        loop = asyncio.get_event_loop()
+        video_bytes = await loop.run_in_executor(
+            None, lambda: video_gen.text_to_video(prompt=prompt, model="sora-2", size=size, duration=duration, max_wait_time=900)
+        )
         if video_bytes:
-            video_gen.save_video(video_bytes, output_path)
+            await loop.run_in_executor(None, lambda: video_gen.save_video(video_bytes, output_path))
             return True
         return False
     except Exception as e:
