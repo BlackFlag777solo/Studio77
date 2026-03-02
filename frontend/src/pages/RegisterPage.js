@@ -38,7 +38,7 @@ const RegisterPage = () => {
   const benefits = [
     "Videos ilimitados gratis",
     "77 agentes IA trabajando para ti",
-    "Audio profesional con ElevenLabs",
+    "Audio profesional con Microsoft Neural",
     "Copyright libre en todo"
   ];
 
