@@ -641,12 +641,10 @@ async def generate_with_veo(api_key: str, prompt: str, output_path: str, size: s
         
         client = genai.Client(api_key=api_key)
         
-        # Map size to aspect ratio
         aspect_ratio = "16:9"
         if "1024x1792" in size or "9:16" in size:
             aspect_ratio = "9:16"
         
-        # Map size to resolution
         resolution = "720p"
         if "1920" in size or "1080" in size:
             resolution = "1080p"
@@ -659,18 +657,21 @@ async def generate_with_veo(api_key: str, prompt: str, output_path: str, size: s
             number_of_videos=1,
         )
         
-        operation = client.models.generate_videos(
-            model="veo-3.1-generate-preview",
-            prompt=prompt,
-            config=config,
+        loop = asyncio.get_event_loop()
+        
+        operation = await loop.run_in_executor(
+            None, lambda: client.models.generate_videos(
+                model="veo-3.1-generate-preview",
+                prompt=prompt,
+                config=config,
+            )
         )
         
-        # Poll for completion
-        max_polls = 180  # 30 minutes
+        max_polls = 180
         poll_count = 0
         while not operation.done and poll_count < max_polls:
-            time.sleep(10)
-            operation = client.operations.get(operation)
+            await asyncio.sleep(10)
+            operation = await loop.run_in_executor(None, lambda: client.operations.get(operation))
             poll_count += 1
             if poll_count % 6 == 0:
                 logger.info(f"Veo generation in progress... ({poll_count * 10}s)")
@@ -679,10 +680,9 @@ async def generate_with_veo(api_key: str, prompt: str, output_path: str, size: s
             logger.error("Veo generation timeout")
             return False
         
-        # Download and save
         generated_video = operation.response.generated_videos[0]
-        client.files.download(file=generated_video.video)
-        generated_video.video.save(output_path)
+        await loop.run_in_executor(None, lambda: client.files.download(file=generated_video.video))
+        await loop.run_in_executor(None, lambda: generated_video.video.save(output_path))
         
         return True
     except Exception as e:
