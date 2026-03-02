@@ -129,6 +129,7 @@ const ProjectDetail = () => {
       audio_ready: { icon: <Music className="w-5 h-5" />, text: 'Audio Listo', color: 'text-blue-400', progress: 40 },
       generating_video: { icon: <Loader2 className="w-5 h-5 animate-spin" />, text: 'Generando Video...', color: 'text-yellow-400', progress: 60 },
       completed: { icon: <CheckCircle className="w-5 h-5" />, text: 'Completado', color: 'text-green-400', progress: 100 },
+      completed_partial: { icon: <CheckCircle className="w-5 h-5" />, text: 'Completado (parcial)', color: 'text-yellow-400', progress: 90 },
       error: { icon: <AlertCircle className="w-5 h-5" />, text: 'Error', color: 'text-red-400', progress: 0 }
     };
     return statusMap[status] || statusMap.draft;
